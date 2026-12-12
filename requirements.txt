@@ -10,3 +10,7 @@ requests
 deep-translator
 pyzipper
 anthropic
+streamlit
+xlsxwriter
+pyzipper
+msoffcrypto-tool
