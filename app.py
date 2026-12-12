@@ -10,11 +10,6 @@ vars(st).update(st._portal_orig)
 st.set_page_config(layout="wide", page_title="Online Admission Portal", page_icon="🎓")
 st.set_page_config = lambda *a, **k: None
 
-MODULES = {
-    "🎓 प्रवेश एवं रिकॉर्ड पैनल": 1,
-    "📘 NEP मास्टर डेटा पैनल": 2,
-}
-
 THEME = """<style>
 @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap');
 html body [data-testid="stAppViewContainer"]{background:#F3F5FB!important;font-family:'Mukta',sans-serif!important}
@@ -34,22 +29,10 @@ html body [data-testid="stSidebar"] div[role="radiogroup"] label p::before{conte
 html body div[data-testid="stHeadingWithActionElements"] h2{border-top-color:#F2A900!important;border-radius:8px!important}
 html body div[data-testid="stHeadingWithActionElements"] h2::before{content:none!important}
 html body button[data-testid^="stBaseButton-primary"]{background:#14265C!important;border-color:#14265C!important;color:#fff!important;border-radius:8px!important}
+html body [data-testid="stForm"]{border-radius:0 0 12px 12px!important;box-shadow:0 12px 30px rgba(20,38,92,.14)!important;padding:24px!important}
 @media print{.ap-head,.ap-login{display:none!important}}
 </style>"""
 st.markdown(THEME, unsafe_allow_html=True)
-
-logged_in = bool(st.session_state.get("user_role") or st.session_state.get("ok"))
-current = st.session_state.get("_portal_module", next(iter(MODULES)))
-
-if not logged_in:
-    choice = st.radio("पोर्टल चुनें", list(MODULES), index=list(MODULES).index(current), horizontal=True)
-    if choice != current:
-        st.session_state.clear()
-        st.session_state["_portal_module"] = choice
-        st.rerun()
-st.session_state["_portal_module"] = current
-
-
 
 # इस फ़ाइल के तीन हिस्से हैं: पोर्टल, प्रवेश सिस्टम, NEP सिस्टम। चुना हुआ हिस्सा ही चलता है।
 @st.cache_resource(show_spinner=False)
@@ -60,7 +43,12 @@ def load_code(number, modified):
     return compile("\n" * lines_before + parts[number], __file__, "exec")
 
 
-exec(load_code(MODULES[current], os.path.getmtime(__file__)), {"__name__": "__main__", "__file__": __file__})
+def run_section(number):
+    code = load_code(number, os.path.getmtime(__file__))
+    exec(code, {"__name__": "__main__", "__file__": __file__, "run_section": run_section})
+
+
+run_section(1)
 st.stop()
 
 #=== SECTION ===
@@ -2111,6 +2099,36 @@ if st.session_state.user_role is None:
         )
         st.markdown(header_html, unsafe_allow_html=True)
 
+    _l, _mid, _r = st.columns([1, 2, 1])
+    with _mid:
+        # 🔌 SSMS / DBeaver jaisa "Connect to Server" dialog
+        st.markdown(
+            "<div class='ap-login'>🔐 स्टाफ़ / पैनल लॉगिन<small>अपना पैनल चुनें और पासवर्ड डालें</small></div>",
+            unsafe_allow_html=True
+        )
+        with st.form("db_login_form", clear_on_submit=False):
+            col_l1, col_l2 = st.columns(2)
+
+            with col_l1:
+                user_list_options = list(st.session_state.credentials.keys())
+                def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
+                user_input = st.selectbox("👤 पैनल / यूज़र चुनें", options=user_list_options, format_func=get_lbl)
+
+            with col_l2:
+                password_input = st.text_input("🔑 पासवर्ड", type="password")
+
+            login_clicked = st.form_submit_button("लॉगिन करें", type="primary", use_container_width=True)
+
+        if login_clicked:
+            if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
+                st.session_state.user_role = st.session_state.credentials[user_input]["role"]
+                st.session_state.logged_username = user_input
+                st.session_state.show_login_form = False
+                st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
+                st.rerun()
+            else:
+                st.error("❌ गलत पासवर्ड दर्ज किया गया है!")
+
     # 📢 कॉलेज सूचना पटल (Official Notice Board)
     # 🟢 FIX: ab har line ke andar agar koi link (http/https/www) hai to use HTML-escape karne
     # ke baad clickable <a> tag me convert kar dete hain — Notice Board par click/touch karte hi
@@ -2193,47 +2211,6 @@ if st.session_state.user_role is None:
                 )
             else:
                 st.info("इस Subject/Year के लिए अभी Syllabus उपलब्ध नहीं है।")
-
-    if not st.session_state.show_login_form:
-        if st.button("🔐 पैनल लॉगिन (Panel Login)", type="primary", use_container_width=True):
-            st.session_state.show_login_form = True
-            st.rerun()
-
-    if st.session_state.show_login_form:
-        # 🔌 SSMS / DBeaver jaisa "Connect to Server" dialog
-        st.markdown(
-            "<div class='ap-login'>🔐 स्टाफ़ / पैनल लॉगिन<small>अपना पैनल चुनें और पासवर्ड डालें</small></div>",
-            unsafe_allow_html=True
-        )
-        with st.form("db_login_form", clear_on_submit=False):
-            col_l1, col_l2 = st.columns(2)
-
-            with col_l1:
-                user_list_options = list(st.session_state.credentials.keys())
-                def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
-                user_input = st.selectbox("👤 पैनल / यूज़र चुनें", options=user_list_options, format_func=get_lbl)
-
-            with col_l2:
-                password_input = st.text_input("🔑 पासवर्ड", type="password")
-
-            c_btn1, c_btn2 = st.columns(2)
-            with c_btn1:
-                login_clicked = st.form_submit_button("लॉगिन करें", type="primary", use_container_width=True)
-            with c_btn2:
-                close_clicked = st.form_submit_button("बंद करें", type="secondary", use_container_width=True)
-
-        if login_clicked:
-            if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
-                st.session_state.user_role = st.session_state.credentials[user_input]["role"]
-                st.session_state.logged_username = user_input
-                st.session_state.show_login_form = False
-                st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
-                st.rerun()
-            else:
-                st.error("❌ गलत पासवर्ड दर्ज किया गया है!")
-        elif close_clicked:
-            st.session_state.show_login_form = False
-            st.rerun()
 
 # ==========================================================
 # 🧭 स्टेप 6: पोस्ट-लॉगिन वर्कस्पेस और पैनल राउटिंग इंजन
@@ -2348,7 +2325,29 @@ else:
             """,
             unsafe_allow_html=True
         )
+        nep_panels = {
+            "N1": "📥 1. Entry / Upload Panel", "N2": "💻 2. Work / Approve Panel",
+            "N3": "🎓 3. UG Panel", "N4": "📜 4. PG Panel",
+            "N5": "📊 5. Dashboard / Counter Panel", "N6": "⚙️ 6. Admin Panel",
+        }
+        if role == "full_admin":
+            names = {n.split(" : ")[0]: n for n in active_tabs_names}
+            names.update({k: f"{k} : {v.split('. ', 1)[1]}" for k, v in nep_panels.items()})
+            groups = {
+                "📝 प्रवेश (Admission)": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
+                "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
+                "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
+                "📊 परीक्षा एवं परिणाम": ["P7", "P9"],
+                "🗂️ रिपोर्ट एवं एडमिन": ["P10", "P14", "P15", "N5", "N6"],
+            }
+            group = st.sidebar.selectbox("विभाग चुनें", list(groups))
+            active_tabs_names = [names[k] for k in groups[group] if k in names]
         selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names)
+        picked = selected_tab_ui.split(" : ")[0]
+        if picked in nep_panels:
+            st.session_state["_nep_active"] = nep_panels[picked]
+            run_section(2)
+            st.stop()
         
         # 🎯 यहाँ फिक्स किया गया है (अंतिम भाग [0] को जोड़कर इसे दोबारा स्ट्रिंग बनाया गया है)
         current_panel_id = selected_tab_ui.split(" : ")[0]
@@ -8919,125 +8918,10 @@ def render_print_button(df, title, button_label="🖨️ इस लिस्ट 
 if "ok" not in st.session_state: st.session_state["ok"] = False
 if "deleted_cols" not in st.session_state: st.session_state["deleted_cols"] = []
 
-# --- LOGIN SYSTEM (पैनल-वाइज: हर पैनल का अपना पासवर्ड) ---
-# 🔧 फिक्स: पुराने सेशन (जिसमें "ok"=True था लेकिन "panel" key नहीं थी) की वजह से
-# KeyError न आए, इसलिए दोनों चीज़ें एक साथ चेक कर रहे हैं
-if not st.session_state["ok"] or "panel" not in st.session_state:
-    st.session_state["ok"] = False
-
-    left, mid, right = st.columns([1, 1.3, 1])
-    with mid:
-        # 👋 अगर अभी-अभी Logout किया है, तो एक प्यारा-सा फेयरवेल मैसेज दिखाएं
-        if st.session_state.pop("show_farewell", False):
-            st.markdown(
-                "<div class='farewell-box'>👋 सफलतापूर्वक Logout हो गए! फिर मिलते हैं 😊</div>",
-                unsafe_allow_html=True
-            )
-
-        # 🎨 Admin द्वारा सेट किया गया टाइटल और लोगो (डिफ़ॉल्ट: इमोजी + "NEP Master Data System")
-        _login_title = get_app_setting("login_title", "NEP Master Data System")
-        _login_subtitle = get_app_setting("login_subtitle", "अपना पैनल चुनें और आगे बढ़ने के लिए पासवर्ड डालें")
-        _logo_b64 = get_app_setting("login_logo_b64")
-        _logo_mime = get_app_setting("login_logo_mime", "image/png")
-        _logo_width = int(get_app_setting("login_logo_width", "140"))
-        _logo_height = int(get_app_setting("login_logo_height", "140"))
-        _logo_fit = get_app_setting("login_logo_fit", "contain")  # "contain" = पूरी image दिखेगी (कटेगी नहीं), "cover" = बॉक्स भरेगी (क्रॉप हो सकती है)
-
-        if _logo_b64:
-            badge_html = (
-                f'<img src="data:{_logo_mime};base64,{_logo_b64}" class="login-logo-img" '
-                f'style="width:{_logo_width}px; height:{_logo_height}px; object-fit:{_logo_fit};" />'
-            )
-        else:
-            badge_html = '<div class="emoji-badge">🎓🔒</div>'
-
-        st.markdown(
-            f"""
-            <div class="login-hero">
-                {badge_html}
-                <h1>{_login_title}</h1>
-                <p>{_login_subtitle}</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.markdown(
-            """
-            <div class="login-badge-row">
-                <span class="login-badge">📥 Entry</span>
-                <span class="login-badge">💻 Approve</span>
-                <span class="login-badge">🎓 UG</span>
-                <span class="login-badge">📜 PG</span>
-                <span class="login-badge">📊 Dashboard</span>
-                <span class="login-badge">⚙️ Admin</span>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        with st.container(border=True):
-            panel_choice_label = st.selectbox("🗂️ पैनल चुनें:", ["-- चुनें --"] + list(PANEL_KEY_TO_NAME.values()))
-            pas = st.text_input("🔑 Password:", type="password", placeholder="अपना पासवर्ड यहाँ डालें")
-            login_clicked = st.button("🚀 Login करें", use_container_width=True, type="primary")
-
-            if login_clicked:
-                if panel_choice_label == "-- चुनें --":
-                    st.error("⚠️ कृपया पहले एक पैनल चुनें।")
-                else:
-                    selected_key = PANEL_NAME_TO_KEY[panel_choice_label]
-                    correct_pw = get_panel_password(selected_key)
-                    if correct_pw is not None and pas == correct_pw:
-                        st.session_state["ok"] = True
-                        st.session_state["panel_key"] = selected_key
-                        st.session_state["panel"] = panel_choice_label
-                        st.success(f"🎉 स्वागत है! {panel_choice_label} में लॉगिन हो रहे हैं...")
-                        st.balloons()
-                        st.rerun()
-                    else:
-                        st.error("❌ गलत पासवर्ड! कृपया सही पासवर्ड डालें।")
-
-        st.markdown(
-            "<p style='text-align:center; color:#a3adbd; font-size:12px; margin-top:10px;'>"
-            "🔐 आपका डेटा सुरक्षित है — हर पैनल का अपना अलग पासवर्ड है</p>",
-            unsafe_allow_html=True
-        )
-    st.stop()
-
-# =========================================================================
-# 🔄 लॉगिन किए गए पैनल को लोड करना
-# =========================================================================
-panel = st.session_state["panel"]
-panel_key = st.session_state.get("panel_key")
-
-st.sidebar.markdown(
-    f"""
-    <div style="background: linear-gradient(135deg, #eef6ff, #f3fff5); border: 1px solid #d7e6f9;
-                border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;">
-        <div style="font-size:11px; color:#7a869f; font-weight:600; letter-spacing:0.5px;">लॉगिन पैनल</div>
-        <div style="font-size:15px; font-weight:700; color:#1a3c6e; margin-top:2px;">{panel}</div>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-if st.sidebar.button("🔓 Logout करें", use_container_width=True, key="logout_btn"):
-    st.session_state["ok"] = False
-    st.session_state.pop("panel", None)
-    st.session_state.pop("panel_key", None)
-    st.session_state["show_farewell"] = True
-    st.rerun()
-
-# 👁️ सिर्फ Admin (P6 लॉगिन) के लिए: बाकी सभी पैनल्स (P1-P5) को भी देखने का विकल्प
-is_admin_session = (panel_key == "p6")
-if is_admin_session:
-    st.sidebar.divider()
-    admin_view_choice = st.sidebar.selectbox(
-        "👁️ पैनल देखें (Admin View):",
-        ["⚙️ 6. Admin Panel"] + [PANEL_KEY_TO_NAME[k] for k in ["p1", "p2", "p3", "p4", "p5"]],
-        key="admin_view_selector"
-    )
-    active_panel = admin_view_choice
-else:
-    active_panel = panel
+# लॉगिन ऊपर वाले एक ही लॉगिन पैनल से होता है
+active_panel = panel = st.session_state["_nep_active"]
+panel_key = "p6"
+is_admin_session = True
 
 import io
 from openpyxl.styles import PatternFill, Border, Side
