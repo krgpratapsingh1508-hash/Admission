@@ -156,11 +156,25 @@ def page_new():
                 st.error("नाम व Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
 
 
+def read_any(f):
+    if f.name.lower().endswith(".csv"):
+        return pd.read_csv(f, dtype=str).fillna("")
+    try:
+        return pd.read_excel(f, dtype=str).fillna("")  # .xlsx और असली .xls (xlrd)
+    except Exception:
+        # कई portal की ".xls" फ़ाइल असल में HTML table होती है
+        f.seek(0)
+        return pd.read_html(f, header=0)[0].fillna("").astype(str)
+
+
 def page_upload():
     st.download_button("⬇️ खाली Format", excel(pd.DataFrame(columns=COLS[:17])), "admission_format.xlsx")
-    f = st.file_uploader("Excel या CSV चुनें", type=["xlsx", "csv"])
+    f = st.file_uploader("Excel या CSV चुनें", type=["xlsx", "xls", "csv"])
     if f:
-        df = (pd.read_csv(f, dtype=str) if f.name.lower().endswith("csv") else pd.read_excel(f, dtype=str)).fillna("")
+        try:
+            df = read_any(f)
+        except Exception as e:
+            return st.error(f"फ़ाइल पढ़ी नहीं जा सकी: {e}")
         missing = [c for c in ("Application Number", "Student Name") if c not in df.columns]
         if missing:
             return st.error("ये column ज़रूरी हैं: " + ", ".join(missing))
