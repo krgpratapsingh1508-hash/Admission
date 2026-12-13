@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import xml.etree.ElementTree as ET
 import zipfile
 
 import pandas as pd
@@ -214,7 +215,40 @@ def page_new():
                 st.error("नाम व Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
 
 
+def read_xml_xls(data):
+    """Portal की '.xls' फ़ाइल जो असल में Excel 2003 XML होती है।"""
+    ns = "{urn:schemas-microsoft-com:office:spreadsheet}"
+    table = next(ET.fromstring(data).iter(ns + "Table"))
+    rows = []
+    for row in table.findall(ns + "Row"):
+        values = []
+        for cell in row.findall(ns + "Cell"):
+            values += [""] * (int(cell.get(ns + "Index", len(values) + 1)) - 1 - len(values))
+            d = cell.find(ns + "Data")
+            values.append("" if d is None else "".join(d.itertext()).strip())
+            values += [""] * int(cell.get(ns + "MergeAcross", 0))
+        rows.append(values)
+    width = len(rows[0])
+    body = [(r + [""] * width)[:width] for r in rows[1:] if any(r)]
+    return pd.DataFrame(body, columns=[c.strip() for c in rows[0]])
+
+
+def tidy(df):
+    """column के नाम app के नामों से मिलाएँ (जैसे 'Date Of Birth', 'Email')।"""
+    known = {c.lower().rstrip("."): c for c in COLS}
+    known["email"] = "Email ID"
+    return df.rename(columns=lambda c: known.get(str(c).strip().lower().rstrip("."), str(c).strip())).fillna("")
+
+
 def read_any(f):
+    head = f.read(600)
+    f.seek(0)
+    if b"urn:schemas-microsoft-com:office:spreadsheet" in head:
+        return tidy(read_xml_xls(f.read()))
+    return tidy(read_raw(f))
+
+
+def read_raw(f):
     if f.name.lower().endswith(".csv"):
         return pd.read_csv(f, dtype=str).fillna("")
     try:
