@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import zipfile
 
 import pandas as pd
 import streamlit as st
@@ -13,7 +14,7 @@ st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
 COLS = ["Admission Year", "Admission Session", "Application Number", "Admission Date", "Student Name",
         "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID",
-        "Address", "Degree", "Branch", "Subject", "Current Year", "Unique ID", "Roll No.", "Enrollment No.",
+        "Address", "Degree", "Branch", "Subject", "Duration", "Current Year", "Unique ID", "Roll No.", "Enrollment No.",
         "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status",
         "Promotion Status", "Marks Obtained", "Result Status", "Status"]
 BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
@@ -33,7 +34,7 @@ MENU = {
     "Services": ("🎒 Student Services", ["Scholarship", "Promotion"]),
     "Exam": ("📊 Exam & Result", ["CCE Marks", "Result"]),
     "Reports": ("🗂️ Reports", ["Dashboard", "Download"]),
-    "Master": ("👑 Super Panel", ["Master Data"]),
+    "Master": ("👑 Super Panel", ["Master Data", "Subject Tools", "Settings", "Backup"]),
 }
 
 st.markdown("""<style>
@@ -67,8 +68,13 @@ st.markdown("""<style>
 @keyframes up{from{transform:translateY(120px);opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes fly{from{left:-10%}to{left:108%}}
-.steps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:14px 0}
-.steps span{background:#fff;border:1px solid #FFD9A8;border-radius:30px;padding:8px 16px;font-weight:600}
+.stApp .road{text-align:center;color:#7A2E0E!important;font-weight:800;margin:18px 0 6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px;margin:10px 0 18px}
+.step{position:relative;background:#fff;border-radius:20px;padding:18px 10px 14px;text-align:center;border-bottom:5px solid #FFA62B;box-shadow:0 8px 22px rgba(180,100,20,.14)}
+.step i{position:absolute;top:8px;left:12px;font-style:normal;font-weight:800;color:#F08A00}
+.step em{display:block;width:58px;height:58px;line-height:58px;margin:0 auto 8px;border-radius:50%;font-style:normal;font-size:28px;background:radial-gradient(circle,#fff,#FFE08A)}
+.step b{display:block;font-size:19px;color:#7A2E0E}.step small{color:#6B5340}
+.stApp button[data-testid^="stBaseButton-primary"] p{font-size:18px}
 [data-testid="stForm"]{background:#fff;border:0;border-top:6px solid #FFA62B;border-radius:22px;padding:22px;box-shadow:0 14px 40px rgba(180,67,108,.18)}
 .st-key-login_box [data-testid="stForm"]{animation:up 1s ease-out both}
 .stApp input,.stApp textarea,.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div{background:#FFFBF5!important;color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
@@ -147,7 +153,8 @@ def page_new():
              "Date of Birth": a.text_input("Date of Birth (DD-MM-YYYY)"), "Mobile Number": b.text_input("Mobile Number"),
              "Gender": a.selectbox("Gender", ["Male", "Female", "Other"]), "Category": b.selectbox("Category", ["General", "OBC", "SC", "ST"]),
              "Degree": a.text_input("Degree (जैसे B.A.)"), "Branch": b.text_input("Branch / Subject"),
-             "Admission Session": a.text_input("Session", "2026-27"), "Current Year": b.selectbox("Year", YEARS),
+             "Admission Session": a.selectbox("Session", read_json("portal_settings.json").get("sessions", ["2026-27"])),
+             "Admission Year": b.selectbox("Admission Year", read_json("portal_settings.json").get("admission_years", ["2026"])), "Current Year": b.selectbox("Year", YEARS),
              "Address": st.text_area("Address")}
         if st.form_submit_button("✅ जमा करें", type="primary", use_container_width=True):
             if add_pending(pd.DataFrame([r])):
@@ -274,21 +281,159 @@ def page_download():
     st.download_button(f"📥 Excel डाउनलोड ({len(df)})", excel(df), "students.xlsx", type="primary")
 
 
+# ---------- Super Panel (पुराने P15 के काम) ----------
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, **changes):
+    data = {**read_json(path), **changes}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
 def page_master():
     df = load()
-    new = st.data_editor(df, num_rows="dynamic", use_container_width=True, key="master")
-    sure = st.checkbox("मैंने बदलाव जाँच लिए हैं")
-    if st.button("💾 Master Data Save करें", type="primary", disabled=not sure):
-        save(new)
-        done("Master Data save हो गया।")
+    lock = st.toggle("🔒 Data Lock", value=True, help="बदलने के लिए Lock बंद करें")
+    view = search(df, "master_q")
+    full = len(view) == len(df)  # search के समय row जोड़ना/हटाना बंद
+    new = st.data_editor(view, num_rows="dynamic" if full else "fixed", disabled=lock, use_container_width=True, key="grid")
+    a, b = st.columns(2)
+    if a.button("💾 बदलाव Save करें", type="primary", disabled=lock, use_container_width=True):
+        if full:
+            df = new
+        else:
+            df.loc[new.index, new.columns] = new
+        save(df)
+        done("Save हो गया।")
+    if b.button("↩️ पिछली Save वापस लाएँ", disabled=lock or not os.path.exists(MASTER + ".bak"), use_container_width=True):
+        shutil.copy(MASTER + ".bak", MASTER)
+        done("पिछला data वापस आ गया।")
+
+    with st.expander("➕ Column जोड़ें, हटाएँ या आगे-पीछे करें"):
+        name = st.text_input("नए column का नाम").strip()
+        if st.button("Column जोड़ें", disabled=lock or not name or name in df.columns):
+            df[name] = ""
+            save(df)
+            done("Column जुड़ गया।")
+        extra = [c for c in df.columns if c not in COLS]
+        old = st.selectbox("हटाने वाला column (मुख्य column नहीं हटते)", extra)
+        if st.button("🗑️ Column हटाएँ", disabled=lock or not extra):
+            save(df.drop(columns=old))
+            done("Column हट गया।")
+        move = st.selectbox("खिसकाने वाला column", list(df.columns))
+        spot = st.number_input("नया स्थान", 1, len(df.columns), 1)
+        if st.button("↔️ खिसकाएँ", disabled=lock):
+            order = [c for c in df.columns if c != move]
+            order.insert(int(spot) - 1, move)
+            save(df[order])
+            done("क्रम बदल गया।")
+
+    with st.expander("🔁 Find & Replace"):
+        col = st.selectbox("Column", list(df.columns), key="fr_col")
+        find, repl = st.text_input("ढूँढें"), st.text_input("इससे बदलें")
+        hits = df[col].str.contains(find, regex=False) if find else df[col] != df[col]
+        st.caption(f"{int(hits.sum())} rows मिलीं")
+        if st.button("बदलें", disabled=lock or not hits.any()):
+            df.loc[hits, col] = df.loc[hits, col].str.replace(find, repl, regex=False)
+            save(df)
+            done("बदल दिया गया।")
+
+    with st.expander("⚠️ पूरी Master File बदलें (CSV / Excel)"):
+        f = st.file_uploader("नई master file", type=["csv", "xlsx", "xls"], key="over")
+        sure = st.checkbox("पुराना data हटाकर यह file रखनी है")
+        if st.button("💥 Overwrite करें", disabled=lock or not (f and sure)):
+            save(read_any(f))
+            done("Master file बदल गई।")
+
+
+def page_subject():
+    df = load()
+    st.subheader("🎓 Degree + Branch → Subject")
+    st.caption("B.A.(3) → Degree B.A., Duration 3, Subject B.A. (Branch)")
+    if st.button("🚀 सभी rows पर चलाएँ", type="primary", disabled=df.empty):
+        number = df["Degree"].str.extract(r"\((\s*\d+[^)]*)\)")[0]
+        df.loc[number.notna(), "Duration"] = number.dropna().str.strip()
+        df["Degree"] = df["Degree"].str.replace(r"\s*\([^)]*\)", "", regex=True).str.strip()
+        both = (df["Degree"] != "") & (df["Branch"] != "")
+        df.loc[both, "Subject"] = df.loc[both, "Degree"] + " (" + df.loc[both, "Branch"] + ")"
+        save(df)
+        done("Subject और Duration भर दिए गए।")
+    st.subheader("📚 Subject के हिसाब से Duration")
+    subjects = st.multiselect("Subject", sorted(set(df["Subject"]) - {""}))
+    years = st.text_input("Duration", "3")
+    if st.button("Duration लगाएँ", disabled=not subjects):
+        df.loc[df["Subject"].isin(subjects), "Duration"] = years
+        save(df)
+        done("Duration लग गई।")
+
+
+def page_settings():
+    cfg, ps = read_json("pre_login_view_config.json"), read_json("portal_settings.json")
+    one, two, three, four = st.tabs(["📢 Notice", "🖼️ Header व Logo", "🔤 नाम व Hide", "📋 Lists"])
+    with one:
+        notice = st.text_area("सूचना पटल", read_json("notice_board_schema.json").get("notice_text", ""), height=160)
+        show = st.checkbox("Login page पर दिखाएँ", ps.get("show_notice", True))
+        if st.button("Notice Publish करें", type="primary"):
+            write_json("notice_board_schema.json", notice_text=notice)
+            write_json("portal_settings.json", show_notice=show)
+            done("Notice publish हो गया।")
+    with two:
+        mantra = st.text_input("Mantra", cfg.get("header_mantra", "ॐ श्री गुरवे नमः"))
+        title = st.text_input("College / Portal का नाम", cfg.get("system_title", "Admission Portal"))
+        up = st.file_uploader("नया Logo", type=["png", "jpg", "jpeg"])
+        size = st.slider("Logo size", 80, 140, ps.get("logo_size", 110))
+        fit = st.radio("Logo fit", ["contain", "cover"], horizontal=True, index=int(ps.get("logo_fit") == "cover"))
+        if st.button("Header Save करें", type="primary"):
+            if up:
+                path = "portal_logo" + os.path.splitext(up.name)[1].lower()
+                with open(path, "wb") as f:
+                    f.write(up.getvalue())
+                write_json("portal_settings.json", logo=path)
+            write_json("pre_login_view_config.json", header_mantra=mantra, system_title=title)
+            write_json("portal_settings.json", logo_size=size, logo_fit=fit)
+            done("Header save हो गया।")
+    with three:
+        everything = [p for d, (_, pages) in MENU.items() if d != "Master" for p in pages]
+        table = pd.DataFrame({"Panel": everything, "नया नाम": [ps.get("names", {}).get(p, p) for p in everything],
+                              "Hide": [p in ps.get("hidden", []) for p in everything]})
+        new = st.data_editor(table, disabled=["Panel"], hide_index=True, use_container_width=True, key="names")
+        if st.button("Panel Settings Save करें", type="primary"):
+            write_json("portal_settings.json", names=dict(zip(new["Panel"], new["नया नाम"])),
+                       hidden=list(new.loc[new["Hide"], "Panel"]))
+            done("Panel settings save हो गईं।")
+    with four:
+        lists = {}
+        for key, label, default in (("sessions", "Academic Sessions", "2026-27"), ("admission_years", "Academic Years", "2026"),
+                                    ("file_types", "File Types", "admission file")):
+            text = st.text_area(f"{label} (हर line में एक)", "\n".join(ps.get(key, [default])))
+            lists[key] = [x.strip() for x in text.splitlines() if x.strip()] or [default]
+        if st.button("Lists Save करें", type="primary"):
+            write_json("portal_settings.json", **lists)
+            done("Lists save हो गईं।")
+
+
+def page_backup():
+    df = load()
     st.download_button("📦 पूरा Backup (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "backup.csv")
+    st.download_button("📥 पूरा Data (Excel)", excel(df), "master.xlsx")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for degree, part in df.groupby(df["Degree"].replace("", "other")):
+            z.writestr(f"{degree.replace('/', '-')}.xlsx", excel(part))
+    st.download_button("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue(), "students.zip", disabled=df.empty)
 
 
 PAGES = {"नया प्रवेश": page_new, "Excel Upload": page_upload, "जाँच व Approve": page_approve, "प्रवेश सूची": page_list,
          "Unique ID": lambda: page_number("Unique ID"), "Roll No.": lambda: page_number("Roll No."),
          "Enrollment No.": lambda: page_number("Enrollment No."), "Scholarship": page_scholarship,
          "Promotion": page_promotion, "CCE Marks": page_cce, "Result": page_result,
-         "Dashboard": page_dashboard, "Download": page_download, "Master Data": page_master}
+         "Dashboard": page_dashboard, "Download": page_download, "Master Data": page_master,
+         "Subject Tools": page_subject, "Settings": page_settings, "Backup": page_backup}
 
 
 def buttons(options, current, key):
@@ -317,6 +462,12 @@ def sky(small=False):
     # "Pratap Singh logo.png", "logo pratap.png" जैसी कोई भी pratap वाली image
     path = next((p for p in sorted(os.listdir("."))
                  if "pratap" in p.lower() and p.lower().endswith((".png", ".jpg", ".jpeg"))), cfg.get("logo_path", ""))
+    ps = read_json("portal_settings.json")
+    path = ps.get("logo", path)
+    size = ps.get("logo_size", 110)
+    fit = "cover" if ps.get("logo_fit") == "cover" else "contain"
+    st.markdown(f"<style>.logo:not([open]) img{{width:{size}px!important;height:{size}px!important;object-fit:{fit}}}"
+                f".sunwrap .logo{{left:{(160 - size) // 2}px!important;top:{(160 - size) // 2}px!important}}</style>", unsafe_allow_html=True)
     logo = logo_html(path, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = cfg.get("system_title", "")
     if not name or "Database" in name:
@@ -335,8 +486,6 @@ if "user" not in ss:
             if st.button("☀️ Login करें", type="primary", use_container_width=True):
                 ss.show_login = True
                 st.rerun()
-            st.markdown("<div class='steps'><span>📝 आवेदन</span><span>✅ जाँच</span><span>🆔 नंबर</span>"
-                        "<span>🎒 सेवाएँ</span><span>📊 परिणाम</span></div>", unsafe_allow_html=True)
         else:
             with st.container(key="login_box"), st.form("login"):
                 st.subheader("🌅 स्वागत है")
@@ -351,6 +500,16 @@ if "user" not in ss:
                         ss.user = user
                         st.rerun()
                     st.error("गलत password")
+    if not ss.get("show_login"):
+        cards = "".join(f"<div class='step'><i>{n}</i><em>{icon}</em><b>{title}</b><small>{text}</small></div>" for n, (icon, title, text) in enumerate([
+            ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("✅", "जाँच", "देखें और Approve करें"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
+            ("🎒", "सेवाएँ", "Scholarship, Promotion"), ("📊", "परिणाम", "CCE और Result")], 1))
+        st.markdown(f"<h4 class='road'>प्रवेश से परिणाम तक</h4><div class='steps'>{cards}</div>", unsafe_allow_html=True)
+        notice = read_json("notice_board_schema.json").get("notice_text", "")
+        if notice and read_json("portal_settings.json").get("show_notice", True):
+            with st.container(border=True):
+                st.markdown("**📢 सूचना पटल**")
+                st.markdown(notice)
     st.stop()
 
 sky(small=True)
@@ -364,10 +523,16 @@ depts = USERS[ss.user][1]
 dept = ss.get("dept") if ss.get("dept") in depts else depts[0]
 if len(depts) > 1:
     buttons([(d, MENU[d][0]) for d in depts], dept, "dept")
-pages = MENU[dept][1]
+ps = read_json("portal_settings.json")
+hidden = [] if ss.user == "Master Admin" else ps.get("hidden", [])
+pages = [p for p in MENU[dept][1] if p not in hidden]
+if not pages:
+    st.info("इस विभाग के panel अभी बंद हैं।")
+    st.stop()
+names = ps.get("names", {})
 page = ss.get("page") if ss.get("page") in pages else pages[0]
-buttons([(p, f"{i}. {p}") for i, p in enumerate(pages, 1)], page, "page")
-st.subheader(page)
+buttons([(p, f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, "page")
+st.subheader(names.get(page, page))
 if "flash" in ss:
     st.success(ss.pop("flash"))
 PAGES[page]()
