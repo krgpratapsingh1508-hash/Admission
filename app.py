@@ -2146,7 +2146,7 @@ else:
             }
             group = st.sidebar.selectbox("विभाग चुनें", list(groups))
             active_tabs_names = [names[k] for k in groups[group] if k in names]
-        selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names, format_func=lambda n: n.split(" : ", 1)[-1])
+        selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names, format_func=lambda n: n.replace(" : ", " · ", 1))
         picked = selected_tab_ui.split(" : ")[0]
         stages = {
             "📝 प्रवेश": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
@@ -2157,7 +2157,7 @@ else:
         }
         steps = "".join(f"<span class='{'on' if picked in v else ''}'>{k}</span>" for k, v in stages.items())
         st.markdown(
-            f"<div class='ap-banner'><b>{selected_tab_ui.split(' : ', 1)[-1]}</b><div class='ap-steps'>{steps}</div></div>",
+            f"<div class='ap-banner'><b>पैनल {selected_tab_ui.replace(' : ', ' · ', 1)}</b><div class='ap-steps'>{steps}</div></div>",
             unsafe_allow_html=True,
         )
         if picked in nep_panels:
