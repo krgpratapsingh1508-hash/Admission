@@ -109,6 +109,7 @@ st.markdown("""<style>
 .list tr td.blank{background:#D6EEFF!important}
 .list tr td.ok2{background:#DDF2C8!important;font-weight:700}
 .list .none{text-align:center;padding:30px}
+.years{background:#E5F2D0;color:#3F6B1F;font-weight:800;border-radius:30px;text-align:center;padding:9px}
 .dept{background:linear-gradient(90deg,#558B2F,#7CB342);color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:8px 16px}
 [data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-radius:18px}
 [data-testid="stDataFrame"],[data-testid="stDataEditor"]{border:2px solid #FFD38A;border-radius:16px;overflow:hidden}
@@ -120,6 +121,9 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 .stApp [class*="st-key-on_"] .stButton button p{color:#fff!important}
 .stApp [class*="st-key-off_"] .stButton button{background:#FFF3DC!important;border:2px dashed #E59A3C!important}
 [class*="st-key-on_p"],[class*="st-key-off_p"]{margin-top:28px}
+[data-testid="stDataFrame"]{position:relative}
+[data-testid="stDataFrame"]::after{content:"";position:absolute;top:0;left:0;right:0;height:37px;z-index:20;touch-action:pan-y}
+.st-key-seltable [data-testid="stDataFrame"]::after{left:46px}  /* "सभी चुनें" वाला box खुला रहे */
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -661,8 +665,9 @@ def page_master():
         st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
     elif mode == "delete":
         st.caption("🔴 जिस रो को डिलीट करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (रो लाल हो जाएगी), फिर Delete बटन दबाएं।")
-        event = st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460,
-                             on_select="rerun", selection_mode="multi-row", key="del" + version)
+        with st.container(key="seltable"):
+            event = st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460,
+                                 on_select="rerun", selection_mode="multi-row", key="del" + version)
         picked = [view.index[p] for p in event.selection.rows if p < len(view)]
         if st.button(f"🗑️ Delete Selected Rows ({len(picked)})", type="primary", disabled=not picked, use_container_width=True):
             pending.update(picked)
@@ -746,13 +751,55 @@ def page_subject():
         df.loc[both, "Subject"] = df.loc[both, "Degree"] + " (" + df.loc[both, "Branch"] + ")"
         save(df)
         done("Subject और Duration भर दिए गए।")
+    duration_list(df)
+
+
+def duration_list(df):
+    """हर Degree + Branch की पूरी सूची; UG = 3 Year, PG = 2 Year, ज़रूरत हो तो Edit।"""
     st.subheader("📚 Subject के हिसाब से Duration")
-    subjects = st.multiselect("Subject", sorted(set(df["Subject"]) - {""}))
-    years = st.text_input("Duration", "3")
-    if st.button("Duration लगाएँ", disabled=not subjects):
-        df.loc[df["Subject"].isin(subjects), "Duration"] = years
+    degree = df["Degree"].str.replace(r"\s*\([^)]*\)", "", regex=True).str.strip()
+    branch = df["Branch"].str.strip()
+    names = degree.where(branch == "", degree + " (" + branch + ")")
+    names = names[degree != ""]
+    if names.empty:
+        return st.info("अभी कोई Degree वाला student नहीं है।")
+    saved = read_json("portal_settings.json").get("durations", {})
+
+    def duration_of(name):
+        if name in saved:
+            return saved[name]
+        sample = df.at[names[names == name].index[0], "Degree"]
+        written = re.search(r"\(\s*(\d)", sample)  # जैसे "M. A. (2-Year)"
+        return f"{written.group(1) if written else (2 if is_pg(sample) else 3)} Year"
+
+    counts = names.value_counts().sort_index()
+    result = {name: duration_of(name) for name in counts.index}
+    if st.button(f"✅ इस सूची की Duration सभी {len(names)} students में भरें", type="primary", use_container_width=True):
+        df.loc[names.index, "Duration"] = names.map(result)
         save(df)
-        done("Duration लग गई।")
+        done("सभी students में Duration भर दी गई।")
+    query = st.text_input("🔍 Subject खोजें", key="du_q").lower()
+    for level, title in ((False, "🎓 UG"), (True, "📜 PG")):
+        group = [n for n in counts.index if is_pg(n) == level and query in n.lower()]
+        if not group:
+            continue
+        st.markdown(f"<div class='dept'>{title} · {len(group)} विषय</div>", unsafe_allow_html=True)
+        for n, name in enumerate(group, 1):
+            with st.container(border=True):
+                a, b, c = st.columns([6, 2, 2])
+                a.markdown(f"**{n}. {name}**  \n👥 {counts[name]} students")
+                b.markdown(f"<div class='years'>⏳ {result[name]}</div>", unsafe_allow_html=True)
+                if c.button("✏️ Edit", key="ed" + name, use_container_width=True):
+                    ss.editing = None if ss.get("editing") == name else name
+                    st.rerun()
+                if ss.get("editing") == name:
+                    value = st.text_input("सही Duration लिखें", result[name], key="val" + name).strip()
+                    if st.button("💾 Save", type="primary", key="sv" + name, disabled=not value):
+                        write_json("portal_settings.json", durations={**saved, name: value})
+                        df.loc[names.index[names == name], "Duration"] = value
+                        save(df)
+                        ss.editing = None
+                        done(f"{name} की Duration {value} कर दी गई।")
 
 
 def page_settings():
