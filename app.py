@@ -15,7 +15,7 @@ import streamlit as st
 st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide")
 
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
-COLS = ["Admission Year", "Admission Session", "Application Number", "Admission Date", "Student Name",
+COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Admission Date", "Student Name",
         "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID",
         "Address", "Degree", "Branch", "Subject", "Duration", "Current Year", "Unique ID", "Roll No.", "Enrollment No.",
         "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status",
@@ -297,6 +297,8 @@ def page_upload():
             except Exception as e:
                 st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
                 return
+            if "Academic Year" not in df.columns:
+                df = df.assign(**{"Academic Year": year})
             df = df.assign(**{"Uploaded File Name": f.name, "File Type": kind, "Admission Year": year, "Admission Session": session})
             if "Uploaded File Name" in stage.columns:  # वही फ़ाइल दोबारा हो तो पुरानी की जगह नई
                 stage = stage[stage["Uploaded File Name"] != f.name]
@@ -621,7 +623,7 @@ def photos(numbers):
 
 def page_master():
     df = load()
-    lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", True)
+    lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", False)
     pending = ss.setdefault("trash", set())  # Save होने तक सिर्फ़ छुपी हुई rows
     view = search(df.drop(index=[i for i in pending if i in df.index]), "master_q")
     with st.expander("🔎 Filter, Sort और Column चुनें"):
@@ -647,16 +649,18 @@ def page_master():
     grid = view.copy()
     grid.insert(0, "S.No.", range(1, len(grid) + 1))
     grid.insert(1, "📷 Photo", photos(df.loc[view.index, "Application Number"]))
+    first = [c for c in ["S.No.", "📷 Photo", "Academic Year", "Admission Year", "Admission Session"] if c in grid.columns]
+    grid = grid[first + [c for c in grid.columns if c not in first]]
     pictures = {"📷 Photo": st.column_config.ImageColumn("📷 Photo", width="small")}
-    mode = "view" if lock else ss.get("mode", "edit")
+    mode = "view" if lock else ss.get("mode", "delete")
     if not lock:
-        buttons([("edit", "✏️ Edit Table"), ("delete", "🗑️ Delete Table")], mode, "mode")
+        buttons([("delete", "🗑️ Delete Table"), ("edit", "✏️ Edit Table")], mode, "mode")
     edited = view
     version = f"{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}"
     if mode == "view":
         st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
     elif mode == "delete":
-        st.caption("🔴 जिस row को हटाना है उसे बाईं तरफ़ के box से चुनें। सबसे ऊपर वाला box सभी rows चुनता है।")
+        st.caption("🔴 जिस रो को डिलीट करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (रो लाल हो जाएगी), फिर Delete बटन दबाएं।")
         event = st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460,
                              on_select="rerun", selection_mode="multi-row", key="del" + version)
         picked = [view.index[p] for p in event.selection.rows if p < len(view)]
