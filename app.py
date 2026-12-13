@@ -596,6 +596,29 @@ def write_json(path, **changes):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
+def thumbnail(path):
+    """छोटी तस्वीर, ताकि हज़ारों rows में भी table हल्की रहे।"""
+    try:
+        from PIL import Image
+        with Image.open(path) as image:
+            image = image.convert("RGB")
+            image.thumbnail((48, 48))
+            buf = io.BytesIO()
+            image.save(buf, "JPEG", quality=70)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return None
+
+
+def photos(numbers):
+    """photos/<Application Number>.jpg हो तो वही, वरना college का logo।"""
+    images = [p for p in sorted(os.listdir(".")) if p.lower().endswith((".png", ".jpg", ".jpeg"))]
+    logo = next((p for p in images if "college" in p.lower()), next((p for p in images if "pratap" in p.lower()), ""))
+    default = thumbnail(logo) if logo else None
+    have = {os.path.splitext(n)[0]: n for n in os.listdir("photos")} if os.path.isdir("photos") else {}
+    return [thumbnail(os.path.join("photos", have[n])) if n in have else default for n in numbers]
+
+
 def page_master():
     df = load()
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", True)
@@ -621,21 +644,32 @@ def page_master():
         st.info(f"भरे हुए: {(view[col] != '').sum()} · खाली: {(view[col] == '').sum()} · अलग-अलग: {view[col].nunique()}"
                 + (f" · जोड़: {numbers.sum():,.0f} · औसत: {numbers.mean():,.1f}" if len(numbers) else ""))
     st.download_button(f"📥 यही List Excel में ({len(view)})", excel(view), "filtered.xlsx")
-    if lock:
-        table(view)
-    else:
-        every = switch("pickall", "✅ दिख रही सभी rows चुनी हैं", "⬜ दिख रही सभी rows चुनें")
-        grid = view.copy()
-        grid.insert(0, "चुनें", every)
-        new = st.data_editor(grid, hide_index=True, use_container_width=True, key=f"grid{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}{every}")
-        picked = list(new.index[new["चुनें"] == True])
-        edited = new.drop(columns="चुनें")
-        a, b, c = st.columns(3)
-        if a.button(f"🗑️ चुनी हुई Rows हटाएँ ({len(picked)})", disabled=not picked, use_container_width=True):
+    grid = view.copy()
+    grid.insert(0, "S.No.", range(1, len(grid) + 1))
+    grid.insert(1, "📷 Photo", photos(df.loc[view.index, "Application Number"]))
+    pictures = {"📷 Photo": st.column_config.ImageColumn("📷 Photo", width="small")}
+    mode = "view" if lock else ss.get("mode", "edit")
+    if not lock:
+        buttons([("edit", "✏️ Edit Table"), ("delete", "🗑️ Delete Table")], mode, "mode")
+    edited = view
+    version = f"{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}"
+    if mode == "view":
+        st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
+    elif mode == "delete":
+        st.caption("🔴 जिस row को हटाना है उसे बाईं तरफ़ के box से चुनें। सबसे ऊपर वाला box सभी rows चुनता है।")
+        event = st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460,
+                             on_select="rerun", selection_mode="multi-row", key="del" + version)
+        picked = [view.index[p] for p in event.selection.rows if p < len(view)]
+        if st.button(f"🗑️ Delete Selected Rows ({len(picked)})", type="primary", disabled=not picked, use_container_width=True):
             pending.update(picked)
-            ss["sw_pickall"] = False
             st.rerun()
-        if b.button(f"↩️ Undo ({len(pending)})", disabled=not pending, use_container_width=True):
+    else:
+        new = st.data_editor(grid, column_config=pictures, disabled=["S.No.", "📷 Photo"], hide_index=True,
+                             use_container_width=True, height=460, key="grid" + version)
+        edited = new.drop(columns=["S.No.", "📷 Photo"])
+    if not lock:
+        b, c = st.columns(2)
+        if b.button(f"↩️ Undo Pending Deletes ({len(pending)})", disabled=not pending, use_container_width=True):
             pending.clear()
             st.rerun()
         if c.button("➕ खाली Row", use_container_width=True):
@@ -643,7 +677,7 @@ def page_master():
             done("सबसे नीचे एक खाली row जुड़ गई।")
         if pending:
             st.warning(f"{len(pending)} rows अभी सिर्फ़ छुपी हैं। 'Save' दबाने पर हमेशा के लिए हटेंगी।")
-        if st.button("💾 सभी बदलाव Save करें", type="primary", use_container_width=True):
+        if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
             df.loc[edited.index, edited.columns] = edited
             save(df.drop(index=[i for i in pending if i in df.index]))
             pending.clear()
