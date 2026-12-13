@@ -20,6 +20,7 @@ COLS = ["Admission Year", "Admission Session", "Application Number", "Admission 
         "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status",
         "Promotion Status", "Marks Obtained", "Result Status", "Status"]
 BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
+FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
 YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
 
 USERS = {  # user: (password, विभाग)
@@ -259,41 +260,102 @@ def read_raw(f):
         return pd.read_html(f, header=0)[0].fillna("").astype(str)
 
 
+def file_types():
+    return read_json("portal_settings.json").get("file_types", FILE_TYPES)
+
+
 def page_upload():
-    st.download_button("⬇️ खाली Format", excel(pd.DataFrame(columns=COLS[:17])), "admission_format.xlsx")
-    f = st.file_uploader("Excel या CSV चुनें", type=["xlsx", "xls", "csv"])
-    if f:
-        try:
-            df = read_any(f)
-        except Exception as e:
-            return st.error(f"फ़ाइल पढ़ी नहीं जा सकी: {e}")
-        missing = [c for c in ("Application Number", "Student Name") if c not in df.columns]
-        if missing:
-            return st.error("ये column ज़रूरी हैं: " + ", ".join(missing))
-        table(df)
-        if st.button(f"📤 {len(df)} रिकॉर्ड जाँच में भेजें", type="primary"):
-            n = add_pending(df)
-            done(f"{n} भेजे गए, {len(df) - n} छोड़े गए (दोहरे या अधूरे)।")
+    st.caption("P1 की तरह: पहले File Type, Year और Session चुनें, फिर फ़ाइल डालें।")
+    ps = read_json("portal_settings.json")
+    a, b, c = st.columns(3)
+    kind = a.selectbox("📁 File Type", ["-- चुनें --"] + file_types())
+    year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
+    session = c.selectbox("⏳ Session", ["-- चुनें --"] + ps.get("sessions", ["2026-27"]))
+    if "-- चुनें --" in (kind, year, session):
+        return st.info("तीनों विकल्प चुनने पर Upload खुलेगा।")
+    files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"], accept_multiple_files=True)
+    if st.button("📤 Upload करके Approval में भेजें", type="primary", disabled=not files or len(files) > 5, use_container_width=True):
+        stage, total = load(PENDING), 0
+        for f in files:
+            try:
+                df = read_any(f)
+            except Exception as e:
+                st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
+                return
+            df = df.assign(**{"Uploaded File Name": f.name, "File Type": kind, "Admission Year": year, "Admission Session": session})
+            if "Uploaded File Name" in stage.columns:  # वही फ़ाइल दोबारा हो तो पुरानी की जगह नई
+                stage = stage[stage["Uploaded File Name"] != f.name]
+            stage = pd.concat([stage, df], ignore_index=True).fillna("")
+            total += len(df)
+        save(stage, PENDING)
+        done(f"{len(files)} फ़ाइल, {total} रिकॉर्ड 'जाँच व Approve' में भेजे गए।")
+
+
+def is_pg(degree):
+    d = str(degree).lower().replace(".", "").replace(" ", "")
+    return d.startswith(("m", "pg", "llm", "postgrad"))
 
 
 def page_approve():
-    df = load(PENDING)
-    if df.empty:
-        return st.info("जाँच के लिए कोई आवेदन बाकी नहीं है।")
-    every = switch("all", "✅ सभी चुने गए", "⬜ सभी चुनें")
-    view = df[BASIC].copy()
-    view.insert(0, "चुनें", every)
-    picked = st.data_editor(view, disabled=BASIC, hide_index=True, use_container_width=True, key=f"ap{every}")
-    ids = picked.index[picked["चुनें"]]
-    a, b = st.columns(2)
-    if a.button(f"✅ Approve ({len(ids)})", type="primary", disabled=not len(ids), use_container_width=True):
-        ok = df.loc[ids].assign(Status="Admitted")
-        save(pd.concat([load(), ok], ignore_index=True).fillna(""))
-        save(df.drop(ids), PENDING)
-        done(f"{len(ids)} प्रवेश Approve हुए।")
-    if b.button(f"🗑️ Reject ({len(ids)})", disabled=not len(ids), use_container_width=True):
-        save(df.drop(ids), PENDING)
-        done(f"{len(ids)} आवेदन हटाए गए।")
+    stage = load(PENDING)
+    if stage.empty:
+        return st.info("Approval के लिए कोई फ़ाइल बाकी नहीं है।")
+    if "Uploaded File Name" not in stage.columns:
+        stage["Uploaded File Name"] = ""
+    stage["Uploaded File Name"] = stage["Uploaded File Name"].replace("", "Manual Entry")
+    name = st.selectbox("📄 फ़ाइल चुनें", list(stage["Uploaded File Name"].unique()))
+    data = stage[stage["Uploaded File Name"] == name]
+    with st.expander("✂️ Approve से पहले Degree, Branch या Column हटाएँ"):
+        no_degree = st.multiselect("ये Degree छोड़ें", sorted(set(data["Degree"]) - {""}))
+        no_branch = st.multiselect("ये Branch छोड़ें", sorted(set(data["Branch"]) - {""}))
+        no_cols = st.multiselect("ये Column न लें", [c for c in data.columns if c not in ("Application Number", "Student Name", "Uploaded File Name")])
+    data = data[~data["Degree"].isin(no_degree) & ~data["Branch"].isin(no_branch)].drop(columns=no_cols)
+    data = data.loc[:, (data != "").any()]  # पूरी खाली columns न दिखाएँ
+    direct, merge = st.tabs(["✅ सीधे Approve", "🔀 Merge करके Approve"])
+    master = load()
+
+    with direct:
+        key = data.get("Application Number", pd.Series("", index=data.index)).str.strip()
+        fresh = data[(key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()]
+        pg = fresh.get("Degree", pd.Series("", index=fresh.index)).map(is_pg).astype(bool)
+        for tab, part in zip(st.tabs([f"🎓 UG ({(~pg).sum()})", f"📜 PG ({pg.sum()})"]), (fresh[~pg], fresh[pg])):
+            with tab:
+                table(part[[c for c in BASIC if c in part.columns]], limit=100)
+        if len(data) > len(fresh):
+            st.warning(f"{len(data) - len(fresh)} रिकॉर्ड पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं। इनके लिए Merge इस्तेमाल करें।")
+        if st.button(f"🚀 {len(fresh)} रिकॉर्ड Approve करें", type="primary", disabled=fresh.empty, use_container_width=True):
+            save(pd.concat([master, fresh.assign(Status="Admitted")], ignore_index=True).fillna(""))
+            save(stage.drop(fresh.index), PENDING)
+            done(f"{len(fresh)} प्रवेश Approve हुए।")
+
+    with merge:
+        st.caption("मिलान वाले column से पुराने students ढूँढकर चुने हुए column उनमें भरे जाएँगे।")
+        cols = list(data.columns)
+        a, b = st.columns(2)
+        main_key = a.selectbox("Master का मिलान column", list(master.columns), index=list(master.columns).index("Application Number"))
+        file_key = b.selectbox("फ़ाइल का मिलान column", cols, index=cols.index("Application Number") if "Application Number" in cols else 0)
+        take = st.multiselect("कौन से column लाने हैं", [c for c in cols if c not in (file_key, "Uploaded File Name")])
+        src = data[data[file_key].str.strip() != ""].drop_duplicates(file_key)
+        src.index = src[file_key].str.strip()
+        keys = master[main_key].str.strip()
+        hit = keys.isin(src.index) & (keys != "")
+        st.metric("मिले हुए students", int(hit.sum()))
+        if hit.any() and take:
+            table(master.loc[hit, ["Application Number", "Student Name"]].assign(**{c: keys[hit].map(src[c]) for c in take if c not in ("Application Number", "Student Name")}), limit=100)
+        if st.button("🔀 Merge करके Approve करें", type="primary", disabled=not (take and hit.any()), use_container_width=True):
+            for c in take:
+                new = keys[hit].map(src[c]).fillna("")
+                if c not in master.columns:
+                    master[c] = ""
+                master.loc[new.index[new != ""], c] = new[new != ""]
+            save(master)
+            save(stage.drop(data.index[data[file_key].str.strip().isin(set(keys[hit]))]), PENDING)
+            done(f"{int(hit.sum())} students का data merge हुआ।")
+
+    if switch("del" + name, "✅ पक्का, इस फ़ाइल को हटाना है", "🗑️ फ़ाइल हटाने की पुष्टि करें"):
+        if st.button(f"💥 '{name}' हटाएँ", use_container_width=True):
+            save(stage[stage["Uploaded File Name"] != name], PENDING)
+            done("फ़ाइल हटा दी गई।")
 
 
 def page_list():
@@ -493,10 +555,10 @@ def page_settings():
     with four:
         lists = {}
         for key, label, default in (("sessions", "Academic Sessions", "2026-27"), ("admission_years", "Academic Years", "2026"),
-                                    ("file_types", "File Types", "admission file")):
+                                    ("file_types", "File Types", "\n".join(FILE_TYPES))):
             with st.container(border=True):
-                text = st.text_area(f"📋 {label} (हर line में एक)", "\n".join(ps.get(key, [default])))
-            lists[key] = [x.strip() for x in text.splitlines() if x.strip()] or [default]
+                text = st.text_area(f"📋 {label} (हर line में एक)", "\n".join(ps.get(key, default.split("\n"))))
+            lists[key] = [x.strip() for x in text.splitlines() if x.strip()] or default.split("\n")
         if st.button("Lists Save करें", type="primary"):
             write_json("portal_settings.json", **lists)
             done("Lists save हो गईं।")
