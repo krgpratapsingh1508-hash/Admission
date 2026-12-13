@@ -110,6 +110,10 @@ button[data-baseweb="tab"]{background:#fff!important;border:1.5px solid #FFD38A!
 button[data-baseweb="tab"][aria-selected="true"]{background:#7CB342!important;border-color:#7CB342!important}
 button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 [data-baseweb="tab-highlight"],[data-baseweb="tab-border"]{display:none}
+.stApp [class*="st-key-on_"] .stButton button{background:linear-gradient(90deg,#7CB342,#558B2F)!important;border:0!important;box-shadow:0 5px 12px rgba(85,139,47,.3)}
+.stApp [class*="st-key-on_"] .stButton button p{color:#fff!important}
+.stApp [class*="st-key-off_"] .stButton button{background:#FFF3DC!important;border:2px dashed #E59A3C!important}
+[class*="st-key-on_p"],[class*="st-key-off_p"]{margin-top:28px}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -181,6 +185,17 @@ def table(df, limit=300):
     st.caption(f"कुल {len(df)} रिकॉर्ड" + (f" · पहले {limit} दिख रहे हैं" if len(df) > limit else ""))
 
 
+def switch(key, on_text, off_text, default=False):
+    """Toggle/checkbox की जगह रंगीन button: दबाने पर on/off बदलता है।"""
+    state = "sw_" + key
+    value = ss.get(state, default)
+    with st.container(key=("on_" if value else "off_") + key):
+        if st.button(on_text if value else off_text, key="btn_" + key, use_container_width=True):
+            ss[state] = not value
+            st.rerun()
+    return value
+
+
 def page_new():
     with st.form("new", clear_on_submit=False):
         a, b = st.columns(2)
@@ -231,7 +246,7 @@ def page_approve():
     df = load(PENDING)
     if df.empty:
         return st.info("जाँच के लिए कोई आवेदन बाकी नहीं है।")
-    every = st.checkbox("सभी चुनें")
+    every = switch("all", "✅ सभी चुने गए", "⬜ सभी चुनें")
     view = df[BASIC].copy()
     view.insert(0, "चुनें", every)
     picked = st.data_editor(view, disabled=BASIC, hide_index=True, use_container_width=True, key=f"ap{every}")
@@ -334,7 +349,7 @@ def write_json(path, **changes):
 
 def page_master():
     df = load()
-    lock = st.toggle("🔒 Data Lock", value=True, help="बदलने के लिए Lock बंद करें")
+    lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", True)
     view = search(df, "master_q")
     full = len(view) == len(df)  # search के समय row जोड़ना/हटाना बंद
     new = st.data_editor(view, num_rows="dynamic" if full else "fixed", disabled=lock, use_container_width=True, key="grid")
@@ -381,7 +396,7 @@ def page_master():
 
     with st.expander("⚠️ पूरी Master File बदलें (CSV / Excel)"):
         f = st.file_uploader("नई master file", type=["csv", "xlsx", "xls"], key="over")
-        sure = st.checkbox("पुराना data हटाकर यह file रखनी है")
+        sure = switch("over", "✅ पक्का: पुराना data हटेगा", "⚠️ पुराना data हटाने की पुष्टि करें")
         if st.button("💥 Overwrite करें", disabled=lock or not (f and sure)):
             save(read_any(f))
             done("Master file बदल गई।")
@@ -413,7 +428,7 @@ def page_settings():
     one, two, three, four = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists"])
     with one:
         notice = st.text_area("सूचना पटल", read_json("notice_board_schema.json").get("notice_text", ""), height=160)
-        show = st.checkbox("Login page पर दिखाएँ", ps.get("show_notice", True))
+        show = switch("notice", "👁️ Login page पर दिख रहा है", "🙈 Login page से छिपा है", ps.get("show_notice", True))
         if st.button("Notice Publish करें", type="primary"):
             write_json("notice_board_schema.json", notice_text=notice)
             write_json("portal_settings.json", show_notice=show)
@@ -434,7 +449,9 @@ def page_settings():
                 for n, p in enumerate(pages, 1):
                     a, b = st.columns([3, 1])
                     names[p] = a.text_input(f"{n}. {p}", ps.get("names", {}).get(p, p), key="nm" + p).strip() or p
-                    if not b.toggle("दिखे", p not in ps.get("hidden", []), key="sh" + p):
+                    with b:
+                        visible = switch("p%d%s" % (n, d), "👁️ दिख रहा", "🙈 छिपा है", p not in ps.get("hidden", []))
+                    if not visible:
                         hidden.append(p)
         if st.button("Panel Settings Save करें", type="primary", use_container_width=True):
             write_json("portal_settings.json", names=names, hidden=hidden)
