@@ -587,19 +587,38 @@ def write_json(path, **changes):
 def page_master():
     df = load()
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", True)
-    view = search(df, "master_q")
-    full = len(view) == len(df)  # search के समय row जोड़ना/हटाना बंद
-    new = st.data_editor(view, num_rows="dynamic" if full else "fixed", disabled=lock, use_container_width=True, key="grid")
-    a, b = st.columns(2)
-    if a.button("💾 बदलाव Save करें", type="primary", disabled=lock, use_container_width=True):
-        if full:
-            df = new
-        else:
-            df.loc[new.index, new.columns] = new
-        save(df)
-        done("Save हो गया।")
-    if b.button("↩️ पिछली Save वापस लाएँ", disabled=lock or not os.path.exists(MASTER + ".bak"), use_container_width=True):
+    pending = ss.setdefault("trash", set())  # Save होने तक सिर्फ़ छुपी हुई rows
+    view = search(df.drop(index=[i for i in pending if i in df.index]), "master_q")
+    if lock:
+        table(view)
+    else:
+        every = switch("pickall", "✅ दिख रही सभी rows चुनी हैं", "⬜ दिख रही सभी rows चुनें")
+        grid = view.copy()
+        grid.insert(0, "चुनें", every)
+        new = st.data_editor(grid, hide_index=True, use_container_width=True, key=f"grid{len(pending)}{every}")
+        picked = list(new.index[new["चुनें"] == True])
+        edited = new.drop(columns="चुनें")
+        a, b, c = st.columns(3)
+        if a.button(f"🗑️ चुनी हुई Rows हटाएँ ({len(picked)})", disabled=not picked, use_container_width=True):
+            pending.update(picked)
+            ss["sw_pickall"] = False
+            st.rerun()
+        if b.button(f"↩️ Undo ({len(pending)})", disabled=not pending, use_container_width=True):
+            pending.clear()
+            st.rerun()
+        if c.button("➕ खाली Row", use_container_width=True):
+            save(pd.concat([df, pd.DataFrame([{k: "" for k in df.columns}])], ignore_index=True))
+            done("सबसे नीचे एक खाली row जुड़ गई।")
+        if pending:
+            st.warning(f"{len(pending)} rows अभी सिर्फ़ छुपी हैं। 'Save' दबाने पर हमेशा के लिए हटेंगी।")
+        if st.button("💾 सभी बदलाव Save करें", type="primary", use_container_width=True):
+            df.loc[edited.index, edited.columns] = edited
+            save(df.drop(index=[i for i in pending if i in df.index]))
+            pending.clear()
+            done("Save हो गया।")
+    if st.button("↩️ पिछली Save वापस लाएँ", disabled=lock or not os.path.exists(MASTER + ".bak")):
         shutil.copy(MASTER + ".bak", MASTER)
+        pending.clear()
         done("पिछला data वापस आ गया।")
 
     with st.expander("➕ Column जोड़ें, हटाएँ या आगे-पीछे करें"):
@@ -630,13 +649,6 @@ def page_master():
             df.loc[hits, col] = df.loc[hits, col].str.replace(find, repl, regex=False)
             save(df)
             done("बदल दिया गया।")
-
-    with st.expander("⚠️ पूरी Master File बदलें (CSV / Excel)"):
-        f = st.file_uploader("नई master file", type=["csv", "xlsx", "xls"], key="over")
-        sure = switch("over", "✅ पक्का: पुराना data हटेगा", "⚠️ पुराना data हटाने की पुष्टि करें")
-        if st.button("💥 Overwrite करें", disabled=lock or not (f and sure)):
-            save(read_any(f))
-            done("Master file बदल गई।")
 
 
 def page_subject():
@@ -705,6 +717,18 @@ def page_settings():
             done("Lists save हो गईं।")
 
 
+def read_backup(f):
+    if not f.name.lower().endswith(".zip"):
+        return read_any(f)
+    parts = []
+    with zipfile.ZipFile(f) as z:
+        for name in z.namelist():
+            item = io.BytesIO(z.read(name))
+            item.name = name
+            parts.append(read_any(item))
+    return pd.concat(parts, ignore_index=True).fillna("")
+
+
 def page_backup():
     df = load()
     st.download_button("📦 पूरा Backup (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "backup.csv")
@@ -714,6 +738,33 @@ def page_backup():
         for degree, part in df.groupby(df["Degree"].replace("", "other")):
             z.writestr(f"{degree.replace('/', '-')}.xlsx", excel(part))
     st.download_button("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue(), "students.zip", disabled=df.empty)
+
+    st.markdown("<div class='dept'>📤 Backup File Upload (Data वापस लाएँ)</div>", unsafe_allow_html=True)
+    password = st.text_input("🔑 Master Admin Password दोबारा डालें", type="password", key="restore_pw")
+    try:
+        real = st.secrets["passwords"]["Master Admin"]
+    except Exception:
+        real = USERS["Master Admin"][0]
+    if password != real:
+        if password:
+            st.error("गलत password, Upload बंद है।")
+        return
+    f = st.file_uploader("Backup file चुनें (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"], key="restore")
+    if not f:
+        return
+    try:
+        new = read_backup(f)
+    except Exception as e:
+        return st.error(f"फ़ाइल पढ़ी नहीं जा सकी: {e}")
+    if new.empty or not {"Application Number", "Student Name"} <= set(new.columns):
+        return st.error("इसमें Application Number और Student Name वाला data नहीं है।")
+    st.info(f"फ़ाइल में {len(new)} रिकॉर्ड हैं, अभी Master में {len(df)} हैं।")
+    sure = switch("restore", "✅ पक्का: पुराना Master data बदलेगा", "⚠️ पुराना data बदलने की पुष्टि करें")
+    if st.button("💥 Backup से Data वापस लाएँ", type="primary", disabled=not sure):
+        save(new)
+        ss["trash"] = set()
+        ss["sw_restore"] = False
+        done(f"{len(new)} रिकॉर्ड वापस आ गए।")
 
 
 PAGES = {"नया प्रवेश": page_new, "Excel Upload": page_upload, "जाँच व Approve": page_approve, "प्रवेश सूची": page_list,
