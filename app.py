@@ -1,5 +1,6 @@
 """Admission Portal  |  चलाएँ: streamlit run app.py"""
 import base64
+import html
 import io
 import json
 import os
@@ -95,6 +96,20 @@ st.markdown("""<style>
 .meadow{height:120px;margin-top:22px;border-radius:0 0 26px 26px;background:radial-gradient(120% 100% at 15% 100%,#7CB342 55%,transparent 56%),radial-gradient(130% 90% at 90% 100%,#558B2F 55%,transparent 56%),linear-gradient(transparent,#FFEFB8);
  display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px}
 .stApp .meadow span{color:#fff;font-weight:800;text-shadow:0 1px 4px #2E4A14}
+.list{max-height:460px;overflow:auto;border-radius:18px;border:2px solid #FFD38A;background:#fff;box-shadow:0 8px 22px rgba(180,100,20,.12)}
+.list table{width:100%;border-collapse:collapse;margin:0;white-space:nowrap}
+.list th{position:sticky;top:0;background:linear-gradient(90deg,#FFD166,#FF9F55);color:#5A1F06;padding:12px 14px;text-align:left;border:0}
+.list td{padding:10px 14px;border:0;border-bottom:1px solid #FFE9C7;color:#3B1C32}
+.list tr:nth-child(even) td{background:#FFF9EC}.list tr:hover td{background:#EEF7DF}
+.list td i{display:inline-block;min-width:28px;text-align:center;border-radius:20px;background:#E5F2D0;color:#3F6B1F;font-style:normal;font-weight:800}
+.list .none{text-align:center;padding:30px}
+.dept{background:linear-gradient(90deg,#558B2F,#7CB342);color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:8px 16px}
+[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-radius:18px}
+[data-testid="stDataFrame"],[data-testid="stDataEditor"]{border:2px solid #FFD38A;border-radius:16px;overflow:hidden}
+button[data-baseweb="tab"]{background:#fff!important;border:1.5px solid #FFD38A!important;border-radius:30px!important;padding:6px 18px!important;margin-right:8px}
+button[data-baseweb="tab"][aria-selected="true"]{background:#7CB342!important;border-color:#7CB342!important}
+button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
+[data-baseweb="tab-highlight"],[data-baseweb="tab-border"]{display:none}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -156,6 +171,16 @@ def edit_marks(columns, key):
         done("Save हो गया।")
 
 
+def table(df, limit=300):
+    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in ["#"] + list(df.columns))
+    rows = "".join("<tr><td><i>%d</i></td>%s</tr>" % (n, "".join(f"<td>{html.escape(str(v))}</td>" for v in row))
+                   for n, row in enumerate(df.head(limit).fillna("").values.tolist(), 1))
+    if not rows:
+        rows = f"<tr><td colspan='{len(df.columns) + 1}' class='none'>🌼 अभी कोई रिकॉर्ड नहीं</td></tr>"
+    st.markdown(f"<div class='list'><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
+    st.caption(f"कुल {len(df)} रिकॉर्ड" + (f" · पहले {limit} दिख रहे हैं" if len(df) > limit else ""))
+
+
 def page_new():
     with st.form("new", clear_on_submit=False):
         a, b = st.columns(2)
@@ -196,7 +221,7 @@ def page_upload():
         missing = [c for c in ("Application Number", "Student Name") if c not in df.columns]
         if missing:
             return st.error("ये column ज़रूरी हैं: " + ", ".join(missing))
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        table(df)
         if st.button(f"📤 {len(df)} रिकॉर्ड जाँच में भेजें", type="primary"):
             n = add_pending(df)
             done(f"{n} भेजे गए, {len(df) - n} छोड़े गए (दोहरे या अधूरे)।")
@@ -224,7 +249,7 @@ def page_approve():
 
 def page_list():
     df = search(load(), "list")
-    st.dataframe(df[BASIC + ["Unique ID", "Roll No.", "Status"]], hide_index=True, use_container_width=True)
+    table(df[BASIC + ["Unique ID", "Roll No.", "Status"]])
 
 
 def page_number(col):
@@ -240,7 +265,7 @@ def page_number(col):
         if value not in used:
             numbers.append(value)
         n += 1
-    st.dataframe(blank[BASIC].assign(**{col: numbers}), hide_index=True, use_container_width=True)
+    table(blank[BASIC].assign(**{col: numbers}))
     if st.button(f"✅ {col} जारी करें", type="primary", disabled=blank.empty):
         df.loc[blank.index, col] = numbers
         save(df)
@@ -257,7 +282,7 @@ def page_promotion():
     degree = a.selectbox("Degree", sorted(set(df["Degree"]) - {""}))
     year = b.selectbox("अभी का Year", YEARS[:-1])
     group = df[(df["Degree"] == degree) & (df["Current Year"] == year)]
-    st.dataframe(group[BASIC + ["Result Status"]], hide_index=True, use_container_width=True)
+    table(group[BASIC + ["Result Status"]])
     passed = group[group["Result Status"] == "Pass"]
     nxt = YEARS[YEARS.index(year) + 1]
     if st.button(f"⬆️ {len(passed)} Pass students को {nxt} में भेजें", type="primary", disabled=passed.empty):
@@ -400,19 +425,26 @@ def page_settings():
             write_json("pre_login_view_config.json", header_mantra=mantra, system_title=title)
             done("Header save हो गया।")
     with three:
-        everything = [p for d, (_, pages) in MENU.items() if d != "Master" for p in pages]
-        table = pd.DataFrame({"Panel": everything, "नया नाम": [ps.get("names", {}).get(p, p) for p in everything],
-                              "Hide": [p in ps.get("hidden", []) for p in everything]})
-        new = st.data_editor(table, disabled=["Panel"], hide_index=True, use_container_width=True, key="names")
-        if st.button("Panel Settings Save करें", type="primary"):
-            write_json("portal_settings.json", names=dict(zip(new["Panel"], new["नया नाम"])),
-                       hidden=list(new.loc[new["Hide"], "Panel"]))
+        names, hidden = dict(ps.get("names", {})), []
+        for d, (label, pages) in MENU.items():
+            if d == "Master":
+                continue
+            with st.container(border=True):
+                st.markdown(f"<div class='dept'>{label}</div>", unsafe_allow_html=True)
+                for n, p in enumerate(pages, 1):
+                    a, b = st.columns([3, 1])
+                    names[p] = a.text_input(f"{n}. {p}", ps.get("names", {}).get(p, p), key="nm" + p).strip() or p
+                    if not b.toggle("दिखे", p not in ps.get("hidden", []), key="sh" + p):
+                        hidden.append(p)
+        if st.button("Panel Settings Save करें", type="primary", use_container_width=True):
+            write_json("portal_settings.json", names=names, hidden=hidden)
             done("Panel settings save हो गईं।")
     with four:
         lists = {}
         for key, label, default in (("sessions", "Academic Sessions", "2026-27"), ("admission_years", "Academic Years", "2026"),
                                     ("file_types", "File Types", "admission file")):
-            text = st.text_area(f"{label} (हर line में एक)", "\n".join(ps.get(key, [default])))
+            with st.container(border=True):
+                text = st.text_area(f"📋 {label} (हर line में एक)", "\n".join(ps.get(key, [default])))
             lists[key] = [x.strip() for x in text.splitlines() if x.strip()] or [default]
         if st.button("Lists Save करें", type="primary"):
             write_json("portal_settings.json", **lists)
@@ -501,7 +533,6 @@ if "user" not in ss:
         if mid.button("← वापस", use_container_width=True):
             ss.show_login = False
             st.rerun()
-        st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     else:
         cards = "".join(f"<div class='step'><i>{n}</i><em>{icon}</em><b>{title}</b><small>{text}</small></div>" for n, (icon, title, text) in enumerate([
             ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("✅", "जाँच", "देखें और Approve करें"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
@@ -512,6 +543,7 @@ if "user" not in ss:
             with st.container(border=True):
                 st.markdown("**📢 सूचना पटल**")
                 st.markdown(notice)
+    st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
 sky(small=True)
