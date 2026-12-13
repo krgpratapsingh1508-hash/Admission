@@ -1,5 +1,7 @@
 """Admission Portal  |  चलाएँ: streamlit run app.py"""
+import base64
 import io
+import json
 import os
 import shutil
 
@@ -36,28 +38,38 @@ MENU = {
 
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap');
-.stApp{background:linear-gradient(180deg,#FFE3C2 0,#FFF8EE 340px);color:#3B1C32;color-scheme:light}
+.stApp{background:linear-gradient(180deg,#FFF3C4 0,#FFFDF5 360px);color:#3B1C32;color-scheme:light}
 [data-testid="stHeader"]{background:transparent}
 .stApp p,.stApp label,.stApp input,.stApp button,.stApp h1,.stApp h3{font-family:'Mukta',sans-serif!important}
 .stApp h3,.stApp label p,.stApp [data-testid="stMetric"] *{color:#3B1C32!important}
 .block-container{max-width:1050px;padding-top:3.5rem}
 /* सूर्योदय */
-.sky{position:relative;overflow:hidden;border-radius:26px;height:330px;text-align:center;margin-bottom:14px;
- background:linear-gradient(180deg,#4A1D4F 0,#B4436C 38%,#F9735B 68%,#FFC94D 100%)}
-.sky.small{height:130px}
-.sky .title{position:relative;z-index:3;padding-top:20px}
-.stApp .sky .title b{display:block;color:#fff;font-size:30px;font-weight:800}.stApp .sky .title span{color:#FFF0DC}
-.sun{position:absolute;left:50%;bottom:-25px;width:170px;height:170px;margin-left:-85px;border-radius:50%;z-index:1;
- background:radial-gradient(circle,#FFFDF0 0,#FFE27A 45%,#FFA62B 100%);box-shadow:0 0 50px 25px rgba(255,214,102,.65);
- animation:rise 1.8s cubic-bezier(.2,.8,.3,1) both}
-.sky.small .sun{width:90px;height:90px;margin-left:-45px;bottom:-35px}
-.hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:90px;width:75%;bottom:-48px;left:-20%;background:#6B2D4F}
-.hill.two{left:48%;background:#4A1D3F;bottom:-55px}
-@keyframes rise{from{transform:translateY(190px);opacity:.3}to{transform:translateY(0);opacity:1}}
+.sky{position:relative;overflow:hidden;border-radius:26px;height:370px;text-align:center;margin-bottom:14px;
+ background:linear-gradient(180deg,#CDEBFF 0,#FFF6CF 55%,#FFD166 100%)}
+.sky .title{position:relative;z-index:3;padding:16px 12px 0}
+.stApp .sky .title b{display:block;color:#7A2E0E;font-size:27px;font-weight:800;line-height:1.3}.stApp .sky .title span{color:#9A4A12;font-weight:600}
+.sunwrap{position:absolute;left:50%;bottom:62px;width:160px;height:160px;margin-left:-80px;z-index:2;animation:rise 3s ease-out both}
+.sunwrap:has(details[open]){z-index:999999}
+.rays{position:absolute;inset:-190px;border-radius:50%;background:repeating-conic-gradient(rgba(255,183,3,.45) 0 7deg,transparent 7deg 20deg);
+ -webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);animation:spin 40s linear infinite}
+.sun{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#fff 0,#FFF3A0 50%,#FFC300 100%);box-shadow:0 0 45px 22px rgba(255,221,87,.8)}
+.logo{position:absolute;top:25px;left:25px;width:110px;height:110px}
+.logo summary{list-style:none;cursor:pointer}.logo summary::-webkit-details-marker{display:none}
+.logo img{width:110px;height:110px;border-radius:50%;object-fit:contain;background:#fff;border:3px solid #fff}
+.logo[open] img{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:85vmin;height:85vmin;border-radius:20px;z-index:999999;box-shadow:0 0 0 100vmax rgba(60,25,5,.75)}
+.bird{position:absolute;top:135px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
+.hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:110px;width:80%;bottom:-48px;left:-22%;background:#7CB342}
+.hill.two{left:45%;background:#558B2F;bottom:-60px}
+.sky.small{height:250px}.sky.small .sunwrap{bottom:14px;width:130px;height:130px;margin-left:-65px}
+.sky.small .logo{top:15px;left:15px;width:100px;height:100px}.sky.small .logo:not([open]) img{width:100px;height:100px}
+@keyframes rise{from{bottom:-170px}}
+@keyframes up{from{transform:translateY(120px);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fly{from{left:-10%}to{left:108%}}
 .steps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:14px 0}
 .steps span{background:#fff;border:1px solid #FFD9A8;border-radius:30px;padding:8px 16px;font-weight:600}
 [data-testid="stForm"]{background:#fff;border:0;border-top:6px solid #FFA62B;border-radius:22px;padding:22px;box-shadow:0 14px 40px rgba(180,67,108,.18)}
-.st-key-login_box [data-testid="stForm"]{animation:rise 1.2s .25s cubic-bezier(.2,.8,.3,1) both}
+.st-key-login_box [data-testid="stForm"]{animation:up 1s ease-out both}
 .stApp input,.stApp textarea,.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div{background:#FFFBF5!important;color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
 .stApp [data-baseweb="select"] *,[data-baseweb="popover"] li{color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
 [data-baseweb="popover"] ul{background:#fff!important}
@@ -65,7 +77,7 @@ st.markdown("""<style>
 .stApp button p{color:inherit!important;font-weight:600}
 .stApp button[data-testid^="stBaseButton-primary"]{background:linear-gradient(90deg,#FFC94D,#FF8A4C)!important;color:#3B1C32!important;border:0!important;box-shadow:0 6px 16px rgba(249,115,22,.3)}
 [data-testid="stMetric"]{background:#fff;border:1px solid #FFD9A8;border-top:4px solid #FF8A4C;border-radius:16px;padding:12px}
-@media(prefers-reduced-motion:reduce){.sun,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
 
@@ -273,8 +285,24 @@ def buttons(options, current, key):
 
 
 def sky(small=False):
-    st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><b>🎓 Admission Portal</b>"
-                "<span>नई सुबह, नया प्रवेश · सत्र 2026-27</span></div><div class='sun'></div>"
+    try:  # पुरानी app में Super Admin की चुनी हुई logo / नाम settings
+        with open("pre_login_view_config.json", encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    path = cfg.get("logo_path", "logo pratap.png")
+    name = cfg.get("system_title", "")
+    if not name or "Database" in name:
+        name = "Admission Portal"
+    logo = "<div class='logo' style='text-align:center;font-size:60px'>🎓</div>"
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        kind = "jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "png"
+        logo = f"<details class='logo'><summary><img src='data:image/{kind};base64,{data}' alt='logo'></summary></details>"
+    st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><span>{cfg.get('header_mantra', 'ॐ श्री गुरवे नमः')}</span>"
+                f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र 2026-27</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
+                f"<div class='sunwrap'><div class='rays'></div><div class='sun'></div>{logo}</div>"
                 "<div class='hill'></div><div class='hill two'></div></div>", unsafe_allow_html=True)
 
 
