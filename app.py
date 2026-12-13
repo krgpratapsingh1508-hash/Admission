@@ -507,7 +507,7 @@ def render_print_header_style_controls():
 # डेटा स्टोरेज फ़ाइलों के पाथ और नाम परिभाषा
 DB_FILE = "shared_student_database.csv"
 STAGE_FILE = "merge_stage_database.csv"
-CRED_FILE = "user_credentials_v15.json"
+CRED_FILE = "user_credentials_v16.json"
 MAP_FILE = "column_mapping_schema.json"
 # 🔤 Print table Font Family options (quotes ke bina, taaki inline style me safe rahe)
 PRINT_FONT_FAMILIES = {
@@ -589,21 +589,21 @@ DEFAULT_NOTICE = (
 )
 
 DEFAULT_CREDENTIALS = {
-    "admin": {"password": "admin15master", "role": "full_admin", "label": "👑 Super Admin (All 15 Panels Control)"},
-    "p1_entry": {"password": "entry1123", "role": "p1_role", "label": "📝 P1: Student Data Onboarding Operator"},
-    "p2_admission": {"password": "adm2123", "role": "p2_role", "label": "🎓 P2: Admission Control Manager"},
-    "p3_unique": {"password": "uniq3123", "role": "p3_role", "label": "🆔 P3: Unique ID Assignment Manager"},
-    "p4_roll": {"password": "roll4123", "role": "p4_role", "label": "🔢 P4: Roll Number Allocation Manager"},
-    "p5_enrollment": {"password": "enr5123", "role": "p5_role", "label": "📑 P5: University Enrollment Manager"},
-    "p6_scholarship": {"password": "sch6123", "role": "p6_role", "label": "💰 P6: Portal & Scholarship Tracker"},
-    "p7_cce": {"password": "cce7123", "role": "p7_role", "label": "🖨️ P7: CCE panel & Foil Sheet Generator"},
-    "p8_promotion": {"password": "pro8123", "role": "p8_role", "label": "📈 P8: Promotion panel Batch progression"},
-    "p9_result": {"password": "res9123", "role": "p9_role", "label": "📊 P9: Result panel Exam Controller"},
-    "p10_register": {"password": "reg10123", "role": "p10_role", "label": "📋 P10: Register panel Permanent Registry"},
-    "p11_notice": {"password": "not11123", "role": "p11_role", "label": "📢 P11: System Informer Block"},
-    "p12_login_view": {"password": "view12123", "role": "p12_role", "label": "📚 P12: Subject Syllabus Manager"},
-    "p13_merge": {"password": "mrg13123", "role": "p13_role", "label": "🔀 P13: Merge & Approve Panel"},
-    "p14_viewer": {"password": "view14123", "role": "p14_role", "label": "👁️ P14: Multi-Panel Inspection Window"}
+    "admission": {"password": "Admission@123", "role": "adm_role", "label": "📝 Admission"},
+    "number": {"password": "Number@123", "role": "num_role", "label": "🆔 Number Allotment"},
+    "services": {"password": "Services@123", "role": "svc_role", "label": "🎒 Student Services"},
+    "exam": {"password": "Exam@123", "role": "exam_role", "label": "📊 Examination & Result"},
+    "reports": {"password": "Reports@123", "role": "rep_role", "label": "🗂️ Reports & Admin"},
+    "admin": {"password": "admin15master", "role": "full_admin", "label": "👑 Master Admin (Super Panel)"},
+}
+
+# हर यूज़र के पैनल; P15 (सुपर कंट्रोल) सिर्फ़ Master Admin के पास
+GROUPS = {
+    "adm_role": ("📝 Admission", ["P1", "P13", "P2", "N2", "N3", "N4"]),
+    "num_role": ("🆔 Number Allotment", ["P3", "P4", "P5"]),
+    "svc_role": ("🎒 Student Services", ["P6", "P8", "P12", "P11"]),
+    "exam_role": ("📊 Examination & Result", ["P7", "P9"]),
+    "rep_role": ("🗂️ Reports & Admin", ["P10", "P14", "N5"]),
 }
 
 DEFAULT_PANELS = {
@@ -1920,7 +1920,7 @@ if st.session_state.user_role is None:
     with _mid:
         # 🔌 SSMS / DBeaver jaisa "Connect to Server" dialog
         st.markdown(
-            "<div class='ap-login'>🔐 स्टाफ़ / पैनल लॉगिन<small>अपना पैनल चुनें और पासवर्ड डालें</small></div>",
+            "<div class='ap-login'>🔐 Admission Portal Login<small>अपना User चुनें और पासवर्ड डालें</small></div>",
             unsafe_allow_html=True
         )
         with st.form("db_login_form", clear_on_submit=False):
@@ -1929,7 +1929,7 @@ if st.session_state.user_role is None:
             with col_l1:
                 user_list_options = list(st.session_state.credentials.keys())
                 def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
-                user_input = st.selectbox("👤 पैनल / यूज़र चुनें", options=user_list_options, format_func=get_lbl)
+                user_input = st.selectbox("👤 User", options=user_list_options, format_func=get_lbl)
 
             with col_l2:
                 password_input = st.text_input("🔑 पासवर्ड", type="password")
@@ -2093,21 +2093,9 @@ else:
 
     allowed_panels = []
     if role == "full_admin":
-        allowed_panels = list(DEFAULT_PANELS.keys()) 
-    elif role == "p1_role": allowed_panels = ["P1"]
-    elif role == "p2_role": allowed_panels = ["P2"]
-    elif role == "p3_role": allowed_panels = ["P3"]
-    elif role == "p4_role": allowed_panels = ["P4"]
-    elif role == "p5_role": allowed_panels = ["P5"]
-    elif role == "p6_role": allowed_panels = ["P6"]
-    elif role == "p7_role": allowed_panels = ["P7"]
-    elif role == "p8_role": allowed_panels = ["P8"]
-    elif role == "p9_role": allowed_panels = ["P9"]
-    elif role == "p10_role": allowed_panels = ["P10"]
-    elif role == "p11_role": allowed_panels = ["P11"]
-    elif role == "p12_role": allowed_panels = ["P12"]
-    elif role == "p13_role": allowed_panels = ["P13"]
-    elif role == "p14_role": allowed_panels = ["P14"]
+        allowed_panels = list(DEFAULT_PANELS.keys())
+    elif role in GROUPS:
+        allowed_panels = [p for p in GROUPS[role][1] if p.startswith("P")]
 
     active_tabs_names = [f"{p} : {get_panel_title(p)}" for p in allowed_panels if not st.session_state.get(f"hide_panel_{p}", False) or role == "full_admin"]
     
@@ -2132,29 +2120,23 @@ else:
         nep_panels = {
             "N2": "💻 2. Work / Approve Panel",
             "N3": "🎓 3. UG Panel", "N4": "📜 4. PG Panel",
-            "N5": "📊 5. Dashboard / Counter Panel", "N6": "⚙️ 6. Admin Panel",
+            "N5": "📊 5. Dashboard / Counter Panel",
         }
+        names = {n.split(" : ")[0]: n for n in active_tabs_names}
+        names.update({k: f"{k} : {v.split('. ', 1)[1]}" for k, v in nep_panels.items()})
         if role == "full_admin":
-            names = {n.split(" : ")[0]: n for n in active_tabs_names}
-            names.update({k: f"{k} : {v.split('. ', 1)[1]}" for k, v in nep_panels.items()})
-            groups = {
-                "📝 प्रवेश (Admission)": ["P1", "P13", "P2", "N2", "N3", "N4"],
-                "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
-                "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
-                "📊 परीक्षा एवं परिणाम": ["P7", "P9"],
-                "🗂️ रिपोर्ट एवं एडमिन": ["P10", "P14", "P15", "N5", "N6"],
-            }
+            groups = {title: ids for title, ids in GROUPS.values()}
+            groups["🗂️ Reports & Admin"] = ["P10", "P14", "P15", "N5"]
             group = st.sidebar.selectbox("विभाग चुनें", list(groups))
             active_tabs_names = [names[k] for k in groups[group] if k in names]
+        else:
+            active_tabs_names = [names[k] for k in GROUPS[role][1] if k in names]
         selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names, format_func=lambda n: n.replace(" : ", " · ", 1))
         picked = selected_tab_ui.split(" : ")[0]
-        stages = {
-            "📝 प्रवेश": ["P1", "P13", "P2", "N2", "N3", "N4"],
-            "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
-            "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
-            "📊 परीक्षा": ["P7", "P9"],
-            "🗂️ रिपोर्ट": ["P10", "P14", "P15", "N5", "N6"],
-        }
+        stages = {title: ids for title, ids in GROUPS.values()}
+        stages["🗂️ Reports & Admin"] = ["P10", "P14", "P15", "N5"]
+        if role != "full_admin":
+            stages = {GROUPS[role][0]: stages[GROUPS[role][0]]}
         steps = "".join(f"<span class='{'on' if picked in v else ''}'>{k}</span>" for k, v in stages.items())
         st.markdown(
             f"<div class='ap-banner'><b>पैनल {selected_tab_ui.replace(' : ', ' · ', 1)}</b><div class='ap-steps'>{steps}</div></div>",
@@ -3555,7 +3537,7 @@ else:
                 st.write(f"ग्रिड में प्रदर्शित कुल सक्रिय रिकॉर्ड संख्या (Active Matrix Profiles): **{len(render_df)}**")
                 
                 # 🔐 Access Restriction Interface (Security Gateway)
-                if role == "full_admin" or role == "p6_role":
+                if role in ("full_admin", "p6_role", "svc_role"):
                     # Admins and designated operators can interactively modify the Scholarship Status field
                     disabled_cols = [c for c in render_df.columns if c != "Scholarship Status"]
                     st.info("🔓 **एडमिन कंट्रोल मोड:** आपके पास छात्रवृत्ति ट्रैकिंग मैट्रिक्स (Scholarship Status) एडिट और सिंक करने का पूर्ण अधिकार है।")
@@ -3582,7 +3564,7 @@ else:
                 )
                 
                 # Commit updates engine to synchronize state modifications with core live datasets
-                if role == "full_admin" or role == "p6_role":
+                if role in ("full_admin", "p6_role", "svc_role"):
                     if st.button("Save & Sync Scholarship Matrix", type="primary", use_container_width=True, key="p6_save_btn_secure_tracker_engine"):
                         try:
                             clean_edited = edited_scholarship_df.drop(columns=["S. No."], errors="ignore")
@@ -3704,7 +3686,7 @@ else:
                 
                 # CCE लाइव डेटा एडिटर ग्रिड
                 st.markdown('<div class="print-hide">', unsafe_allow_html=True)
-                if role in ["full_admin", "p7_role"]:
+                if role in ["full_admin", "p7_role", "exam_role"]:
                     disabled_cols = [c for c in render_df.columns if c not in ["CCE Marks Obtained", "CCE Attendance Status"]]
                     st.info("🔓 **डेटा एंट्री मोड एक्टिव:** आप CCE Marks और Attendance Status बदल सकते हैं।")
                 else:
@@ -3723,7 +3705,7 @@ else:
                     hide_index=True
                 )
                 
-                if role in ["full_admin", "p7_role"]:
+                if role in ["full_admin", "p7_role", "exam_role"]:
                     if st.button("💾 Save Grid Changes to Master Database", type="primary", use_container_width=True, key="p7_save_grid_btn"):
                         try:
                             clean_edited = edited_cce.drop(columns=["S. No."], errors="ignore")
@@ -5831,7 +5813,7 @@ else:
                 unsafe_allow_html=True
             )
 
-            p12_can_edit = role in ("full_admin", "p12_role")
+            p12_can_edit = role in ("full_admin", "p12_role", "svc_role")
             if not p12_can_edit:
                 st.warning("🔒 **रीड-ओनली मोड:** आपके पास यहाँ Syllabus अपलोड/एडिट करने का अधिकार नहीं है — आप सिर्फ मौजूदा Syllabus देख/डाउनलोड कर सकते हैं।")
 
@@ -7512,6 +7494,12 @@ else:
                                         st.error(f"ZIP बनाने में समस्या: {_p15_zip_err} (requirements.txt में `openpyxl` जोड़ें)")
                             st.caption("🗂️ ZIP में: " + ", ".join(f"`{k}` ({len(v)} रिकॉर्ड्स)" for k, v in _p15_zip_lists.items()))
 
+            if role == "full_admin":
+                st.divider()
+                if st.toggle("📘 NEP (UG/PG) बैकअप और रीसेट खोलें", key="p15_nep_tools"):
+                    st.session_state["_nep_active"] = "⚙️ 6. Admin Panel"
+                    run_section(2)
+
 #=== SECTION ===
 import streamlit as st
 import pandas as pd
@@ -8722,8 +8710,8 @@ if "deleted_cols" not in st.session_state: st.session_state["deleted_cols"] = []
 
 # लॉगिन ऊपर वाले एक ही लॉगिन पैनल से होता है
 active_panel = panel = st.session_state["_nep_active"]
-panel_key = "p6"
-is_admin_session = True
+is_admin_session = st.session_state.get("user_role") == "full_admin"
+panel_key = "p6" if is_admin_session else "p3"
 
 import io
 from openpyxl.styles import PatternFill, Border, Side
@@ -11284,139 +11272,7 @@ elif active_panel == "📊 5. Dashboard / Counter Panel":
 # ⚙️ PANEL 6: ADMIN PANEL
 # =========================================================================
 elif active_panel == "⚙️ 6. Admin Panel":
-    st.title("⚙️ Admin Panel - मास्टर डेटाबेस कंट्रोल")
-
-    # =====================================================================
-    # 🎨 लॉगिन स्क्रीन कस्टमाइज़ेशन (टाइटल + लोगो अपलोड)
-    # =====================================================================
-    if admin_section_toggle("login", "🎨 लॉगिन स्क्रीन कस्टमाइज़ करें", "यहाँ से आप लॉगिन पेज पर दिखने वाला टाइटल बदल सकते हैं, और इमोजी की जगह अपना खुद का लोगो अपलोड कर सकते हैं।"):
-
-        logo_col, title_col = st.columns([1, 1.4])
-
-        with logo_col:
-            st.markdown("**🖼️ लोगो अपलोड करें**")
-            _current_logo = get_app_setting("login_logo_b64")
-            _current_mime = get_app_setting("login_logo_mime", "image/png")
-            _current_w = int(get_app_setting("login_logo_width", "140"))
-            _current_h = int(get_app_setting("login_logo_height", "140"))
-            _current_fit = get_app_setting("login_logo_fit", "contain")
-            if _current_logo:
-                st.image(f"data:{_current_mime};base64,{_current_logo}", caption="अभी का ओरिजिनल लोगो", width=160)
-            else:
-                st.info("अभी कोई लोगो नहीं है — डिफ़ॉल्ट इमोजी (🎓🔒) दिख रहा है।")
-
-            uploaded_logo = st.file_uploader("नया लोगो चुनें (PNG/JPG)", type=["png", "jpg", "jpeg", "webp"], key="logo_uploader")
-
-            st.markdown("**📏 लोगो का साइज़ और फिट (पूरी पावर आपके हाथ में)**")
-            wc1, wc2 = st.columns(2)
-            with wc1:
-                new_logo_width = st.slider("चौड़ाई / Width (px)", min_value=30, max_value=400, value=_current_w, step=5, key="logo_width_slider")
-            with wc2:
-                new_logo_height = st.slider("ऊंचाई / Height (px)", min_value=30, max_value=400, value=_current_h, step=5, key="logo_height_slider")
-
-            new_logo_fit = st.radio(
-                "लोगो फिट मोड:",
-                options=["contain", "cover"],
-                index=(0 if _current_fit == "contain" else 1),
-                horizontal=True,
-                key="logo_fit_radio",
-                help="'contain' = पूरी image दिखेगी, कटेगी नहीं (चारों तरफ थोड़ी खाली जगह आ सकती है) | 'cover' = बॉक्स पूरा भरेगा, लेकिन extra हिस्सा क्रॉप हो सकता है"
-            )
-            st.caption("👉 अगर लोगो कट रहा है तो हमेशा **'contain'** मोड चुनें, और Width/Height को अपने लोगो के असली अनुपात (aspect ratio) के हिसाब से सेट करें।")
-
-            if _current_logo:
-                _preview_html = (
-                    f'<div style="text-align:center; background:#f6f8fb; border:1px dashed #c7d1e0; '
-                    f'border-radius:10px; padding:14px;">'
-                    f'<img src="data:{_current_mime};base64,{_current_logo}" '
-                    f'style="width:{new_logo_width}px; height:{new_logo_height}px; object-fit:{new_logo_fit}; '
-                    f'border-radius:10px; background:#fff;" /></div>'
-                )
-                st.markdown("**👁️ लाइव प्रिव्यू (Login स्क्रीन पर ऐसा दिखेगा):**")
-                st.markdown(_preview_html, unsafe_allow_html=True)
-
-            if st.button("📏 साइज़ & फिट सेव करें", use_container_width=True, key="save_logo_size_btn"):
-                set_app_setting("login_logo_width", str(new_logo_width))
-                set_app_setting("login_logo_height", str(new_logo_height))
-                set_app_setting("login_logo_fit", new_logo_fit)
-                st.success(f"🎉 लोगो साइज़ ({new_logo_width}x{new_logo_height}px, {new_logo_fit}) सेव हो गया!")
-                st.rerun()
-
-            lc1, lc2 = st.columns(2)
-            with lc1:
-                if st.button("💾 लोगो सेव करें", use_container_width=True, disabled=(uploaded_logo is None), key="save_logo_btn"):
-                    import base64 as _b64
-                    logo_bytes = uploaded_logo.getvalue()
-                    encoded = _b64.b64encode(logo_bytes).decode("utf-8")
-                    set_app_setting("login_logo_b64", encoded)
-                    set_app_setting("login_logo_mime", uploaded_logo.type or "image/png")
-                    st.success("🎉 लोगो सफलतापूर्वक सेव हो गया!")
-                    st.rerun()
-            with lc2:
-                if st.button("🗑️ लोगो हटाएं (इमोजी दिखाएं)", use_container_width=True, disabled=(not _current_logo), key="danger_delete_logo_btn"):
-                    delete_app_setting("login_logo_b64")
-                    delete_app_setting("login_logo_mime")
-                    st.success("लोगो हटा दिया गया, अब डिफ़ॉल्ट इमोजी दिखेगा।")
-                    st.rerun()
-
-        with title_col:
-            st.markdown("**✏️ टाइटल और सबटाइटल एडिट करें**")
-            _cur_title = get_app_setting("login_title", "NEP Master Data System")
-            _cur_subtitle = get_app_setting("login_subtitle", "अपना पैनल चुनें और आगे बढ़ने के लिए पासवर्ड डालें")
-            new_title_input = st.text_input("लॉगिन पेज का टाइटल", value=_cur_title, key="login_title_input")
-            new_subtitle_input = st.text_input("लॉगिन पेज का सबटाइटल", value=_cur_subtitle, key="login_subtitle_input")
-            if st.button("💾 टाइटल सेव करें", key="save_login_title_btn"):
-                set_app_setting("login_title", new_title_input.strip() or "NEP Master Data System")
-                set_app_setting("login_subtitle", new_subtitle_input.strip() or "अपना पैनल चुनें और आगे बढ़ने के लिए पासवर्ड डालें")
-                st.success("🎉 टाइटल सफलतापूर्वक अपडेट हो गया!")
-                st.rerun()
-
-    st.divider()
-
-    # =====================================================================
-    # 🔑 पैनल पासवर्ड अपडेट सिस्टम (6 पैनल्स)
-    # =====================================================================
-    if admin_section_toggle("passwords", "🔑 पैनल पासवर्ड अपडेट करें", "यहाँ से आप किसी भी पैनल (P1-P6) का पासवर्ड बदल सकते हैं। बदलने के बाद उस पैनल में लॉगिन के लिए नया पासवर्ड इस्तेमाल होगा।"):
-
-        pw_cols = st.columns(3)
-        new_pw_inputs = {}
-        for i, (pk, pname) in enumerate(PANEL_KEY_TO_NAME.items()):
-            with pw_cols[i % 3]:
-                new_pw_inputs[pk] = st.text_input(f"{pname} का नया पासवर्ड", value="", type="password", key=f"pw_input_{pk}", placeholder="खाली छोड़ें तो नहीं बदलेगा")
-
-        if st.button("🔐 पासवर्ड सेव करें", key="save_panel_passwords_btn"):
-            updated_any = False
-            for pk, new_pw in new_pw_inputs.items():
-                if new_pw.strip():
-                    set_panel_password(pk, new_pw.strip())
-                    updated_any = True
-            if updated_any:
-                st.success("🎉 चुने गए पैनल्स के पासवर्ड सफलतापूर्वक अपडेट हो गए हैं!")
-            else:
-                st.info("कोई नया पासवर्ड नहीं डाला गया, कुछ भी नहीं बदला।")
-
-    st.divider()
-
-    # =====================================================================
-    # 👁️ पैनल हाइड / अनहाइड सिस्टम (P1 से P5 तक)
-    # =====================================================================
-    if admin_section_toggle("panelvis", "👁️ पैनल Hide / Unhide करें (P1 से P5)", "जिस पैनल को Hide करेंगे, उसमें सही पासवर्ड डालने पर भी डेटा नहीं दिखेगा (सिर्फ पैनल का ढांचा दिखेगा)। Unhide करने पर डेटा फिर से दिखने लगेगा।"):
-
-        hide_cols = st.columns(5)
-        hide_keys = ["p1", "p2", "p3", "p4", "p5"]
-        new_hidden_state = {}
-        for i, pk in enumerate(hide_keys):
-            with hide_cols[i]:
-                current_hidden = is_panel_hidden(pk)
-                new_hidden_state[pk] = st.checkbox(f"🙈 {PANEL_KEY_TO_NAME[pk]} Hide करें", value=current_hidden, key=f"hide_chk_{pk}")
-
-        if st.button("💾 Hide/Unhide सेटिंग सेव करें", key="save_hide_settings_btn"):
-            for pk, hide_flag in new_hidden_state.items():
-                set_panel_hidden(pk, hide_flag)
-            st.success("🎉 Hide/Unhide सेटिंग सफलतापूर्वक सेव हो गई है!")
-            st.rerun()
-
-    st.divider()
+    st.subheader("📘 NEP (UG/PG) बैकअप और रीसेट")
 
     if admin_section_toggle("backup", "📥 डेटाबेस बैकअप डाउनलोड करें", "🔵 नीला सेल = डेटा गायब है | 🔴 लाल सेल = गलत विषय (मास्टर गाइडलाइन से मिसमैच) | 🟢 हरा सेल = Approved (मान्य किया गया)"):
         df_ug_download = load_permanent_data("UG")
