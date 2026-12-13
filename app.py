@@ -4,6 +4,7 @@ import html
 import io
 import json
 import os
+import re
 import shutil
 import xml.etree.ElementTree as ET
 import zipfile
@@ -147,8 +148,19 @@ def done(msg):
 
 
 def excel(df):
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
     buf = io.BytesIO()
-    df.to_excel(buf, index=False)
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False)
+        sheet = writer.sheets["Sheet1"]
+        sheet.freeze_panes = "A2"
+        if len(df.columns):
+            sheet.auto_filter.ref = sheet.dimensions
+        for n, col in enumerate(df.columns, 1):
+            sheet.cell(1, n).font = Font(bold=True, color="5A1F06")
+            sheet.cell(1, n).fill = PatternFill("solid", fgColor="FFD166")
+            sheet.column_dimensions[get_column_letter(n)].width = min(max(len(str(col)) + 4, 14), 40)
     return buf.getvalue()
 
 
@@ -589,13 +601,33 @@ def page_master():
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", True)
     pending = ss.setdefault("trash", set())  # Save होने तक सिर्फ़ छुपी हुई rows
     view = search(df.drop(index=[i for i in pending if i in df.index]), "master_q")
+    with st.expander("🔎 Filter, Sort और Column चुनें"):
+        for col in st.multiselect("किन column पर Filter लगाना है", list(df.columns), key="fcols"):
+            values = st.multiselect(f"{col} में क्या दिखाएँ", sorted(set(df[col])), key="f_" + col, format_func=lambda v: v or "(खाली)")
+            if values:
+                view = view[view[col].isin(values)]
+        a, b = st.columns(2)
+        by = a.selectbox("Sort किस column से", ["-- नहीं --"] + list(df.columns))
+        order = b.selectbox("क्रम", ["A → Z / छोटे से बड़ा", "Z → A / बड़े से छोटा"])
+        if by in df.columns:
+            number = pd.to_numeric(view[by], errors="coerce")
+            keys = number if number.notna().sum() >= (view[by] != "").sum() else view[by].str.lower()
+            view = view.loc[keys.sort_values(ascending=order.startswith("A"), kind="stable").index]
+        show = st.multiselect("सिर्फ़ ये column दिखाएँ (खाली = सभी)", list(df.columns), key="showcols")
+        if show:
+            view = view[show]
+        col = st.selectbox("गिनती / जोड़ किस column का", list(view.columns))
+        numbers = pd.to_numeric(view[col], errors="coerce").dropna()
+        st.info(f"भरे हुए: {(view[col] != '').sum()} · खाली: {(view[col] == '').sum()} · अलग-अलग: {view[col].nunique()}"
+                + (f" · जोड़: {numbers.sum():,.0f} · औसत: {numbers.mean():,.1f}" if len(numbers) else ""))
+    st.download_button(f"📥 यही List Excel में ({len(view)})", excel(view), "filtered.xlsx")
     if lock:
         table(view)
     else:
         every = switch("pickall", "✅ दिख रही सभी rows चुनी हैं", "⬜ दिख रही सभी rows चुनें")
         grid = view.copy()
         grid.insert(0, "चुनें", every)
-        new = st.data_editor(grid, hide_index=True, use_container_width=True, key=f"grid{len(pending)}{every}")
+        new = st.data_editor(grid, hide_index=True, use_container_width=True, key=f"grid{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}{every}")
         picked = list(new.index[new["चुनें"] == True])
         edited = new.drop(columns="चुनें")
         a, b, c = st.columns(3)
@@ -632,6 +664,11 @@ def page_master():
         if st.button("🗑️ Column हटाएँ", disabled=lock or not extra):
             save(df.drop(columns=old))
             done("Column हट गया।")
+        src = st.selectbox("किस column का नाम बदलना है (मुख्य column नहीं)", extra, key="ren_from")
+        fresh = st.text_input("बदला हुआ नाम", key="ren_to").strip()
+        if st.button("✏️ नाम बदलें", disabled=lock or not src or not fresh or fresh in df.columns):
+            save(df.rename(columns={src: fresh}))
+            done("Column का नाम बदल गया।")
         move = st.selectbox("खिसकाने वाला column", list(df.columns))
         spot = st.number_input("नया स्थान", 1, len(df.columns), 1)
         if st.button("↔️ खिसकाएँ", disabled=lock):
@@ -641,14 +678,22 @@ def page_master():
             done("क्रम बदल गया।")
 
     with st.expander("🔁 Find & Replace"):
-        col = st.selectbox("Column", list(df.columns), key="fr_col")
+        col = st.selectbox("Column", ["सभी Column"] + list(df.columns), key="fr_col")
         find, repl = st.text_input("ढूँढें"), st.text_input("इससे बदलें")
-        hits = df[col].str.contains(find, regex=False) if find else df[col] != df[col]
-        st.caption(f"{int(hits.sum())} rows मिलीं")
-        if st.button("बदलें", disabled=lock or not hits.any()):
-            df.loc[hits, col] = df.loc[hits, col].str.replace(find, repl, regex=False)
+        how = st.selectbox("मिलान का तरीका", ["शब्द कहीं भी हो", "पूरा Cell बिल्कुल वही हो"])
+        case = switch("case", "🔠 बड़े-छोटे अक्षर का फ़र्क़ चालू", "🔡 बड़े-छोटे अक्षर का फ़र्क़ बंद")
+        targets = list(df.columns) if col == "सभी Column" else [col]
+        pattern = re.escape(find)
+        if how.startswith("पूरा"):
+            pattern = f"^{pattern}$"
+        hits = {c: df[c].str.contains(pattern, case=case, regex=True) for c in targets} if find else {}
+        total = sum(int(h.sum()) for h in hits.values())
+        st.caption(f"{total} cells मिले")
+        if st.button("बदलें", disabled=lock or not total):
+            for c, h in hits.items():
+                df.loc[h, c] = df.loc[h, c].str.replace(pattern, lambda _: repl, case=case, regex=True)
             save(df)
-            done("बदल दिया गया।")
+            done(f"{total} cells बदल दिए गए।")
 
 
 def page_subject():
