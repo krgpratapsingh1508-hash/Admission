@@ -36,7 +36,7 @@ MENU = {
     "Numbers": ("🆔 Number Allotment", ["Unique ID", "Roll No.", "Enrollment No."]),
     "Services": ("🎒 Student Services", ["Scholarship", "Promotion"]),
     "Exam": ("📊 Exam & Result", ["CCE Marks", "Result"]),
-    "Reports": ("🗂️ Reports", ["Dashboard", "Download"]),
+    "Reports": ("🗂️ Reports", ["UG Panel", "PG Panel", "Dashboard", "Download"]),
     "Master": ("👑 Super Panel", ["Master Data", "Subject Tools", "Settings", "Backup"]),
 }
 
@@ -104,6 +104,9 @@ st.markdown("""<style>
 .list td{padding:10px 14px;border:0;border-bottom:1px solid #FFE9C7;color:#3B1C32}
 .list tr:nth-child(even) td{background:#FFF9EC}.list tr:hover td{background:#EEF7DF}
 .list td i{display:inline-block;min-width:28px;text-align:center;border-radius:20px;background:#E5F2D0;color:#3F6B1F;font-style:normal;font-weight:800}
+.list tr td.bad{background:#FFD9D6!important;color:#8A1C12;font-weight:700}
+.list tr td.blank{background:#D6EEFF!important}
+.list tr td.ok2{background:#DDF2C8!important;font-weight:700}
 .list .none{text-align:center;padding:30px}
 .dept{background:linear-gradient(90deg,#558B2F,#7CB342);color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:8px 16px}
 [data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-radius:18px}
@@ -462,6 +465,102 @@ def page_dashboard():
         st.download_button("📥 Summary डाउनलोड", excel(pd.concat(sheets, ignore_index=True)), "summary.xlsx", type="primary")
 
 
+CHECK = {"Minor Subjects": "Minor", "MDC Subjects": "MDC", "Vocational Subjects": "Vocational", "PW/Ap/CE Subjects": "PW/Ap/CE"}
+UG_DEGREES = ["B.A.", "B.Sc.", "B.Sc. Biotech", "B.H.Sc.", "B.Com.", "B.Com. Computer"]
+MARK = {"bad": ("❌ गलत", "FFD9D6"), "blank": ("🔵 खाली", "D6EEFF"), "ok2": ("✅ मंज़ूर", "DDF2C8")}
+
+
+def check_rows(df, groups, rules, approved, exempt):
+    """हर student के cells पर निशान: गलत, खाली या मंज़ूर।"""
+    norm = lambda x: str(x).lower().replace(".", "").replace(" ", "")
+    marks = {}
+    for i, row in df.iterrows():
+        degree = next((d for d in UG_DEGREES if groups[d].get(i, False)), "")
+        cell = {}
+        for col in ["Branch"] + list(CHECK):
+            value = str(row.get(col, "")).strip()
+            valid = {norm(x) for x in rules.get(degree, {}).get(col, [])}
+            if not value:
+                if col not in exempt:
+                    cell[col] = "blank"
+            elif valid and norm(value) not in valid:
+                cell[col] = "ok2" if row["Application Number"] in approved else "bad"
+        marks[i] = cell
+    return marks
+
+
+def marked_excel(df, marks):
+    from openpyxl.styles import PatternFill
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False)
+        sheet = writer.sheets["Sheet1"]
+        for r, i in enumerate(df.index, 2):
+            for col, kind in marks[i].items():
+                if col in df.columns:
+                    sheet.cell(r, df.columns.get_loc(col) + 1).fill = PatternFill("solid", fgColor=MARK[kind][1])
+    return buf.getvalue()
+
+
+def check_page(level):
+    df = load()
+    pg = df["Degree"].map(is_pg).astype(bool)
+    df = df[(pg if level == "PG" else ~pg) & (df["Degree"] != "")]
+    if df.empty:
+        return st.info(f"{level} का अभी कोई student नहीं है।")
+    for col in CHECK:
+        if col not in df.columns:
+            df = df.assign(**{col: ""})
+    saved = read_json("subject_rules.json")
+    rules, approved = saved.get("rules", {}), set(saved.get("approved", []))
+    groups = degree_groups(df)
+
+    with st.expander("⚙️ विषय नियम व खाली की छूट"):
+        if level == "UG":
+            degree = st.selectbox("Degree", UG_DEGREES)
+            rows = df[groups[degree]]
+            picked = {}
+            for col, label in CHECK.items():
+                old = rules.get(degree, {}).get(col, [])
+                options = sorted((set(rows[col]) | set(old)) - {""})
+                picked[col] = st.multiselect(f"मान्य {label}", options, default=old, key=f"r{degree}{col}")
+            if st.button(f"🔒 {degree} के नियम लॉक करें", type="primary"):
+                write_json("subject_rules.json", rules={**rules, degree: picked})
+                done(f"{degree} के नियम save हो गए।")
+        skip = st.multiselect("इन columns का खाली होना ठीक है", ["Branch"] + list(CHECK),
+                              default=saved.get("exempt_" + level, list(CHECK) if level == "PG" else []), key="ex" + level)
+        if st.button("छूट Save करें"):
+            write_json("subject_rules.json", **{"exempt_" + level: skip})
+            done("छूट save हो गई।")
+
+    marks = check_rows(df, groups, rules, approved, saved.get("exempt_" + level, list(CHECK) if level == "PG" else []))
+    sets = {"all": list(df.index)}
+    for kind in MARK:
+        sets[kind] = [i for i in df.index if kind in marks[i].values()]
+    sets["good"] = [i for i in df.index if not marks[i]]
+    labels = {"all": "👥 सभी", "good": "🌿 सही", **{k: v[0] for k, v in MARK.items()}}
+    show = ss.get("show" + level, "all")
+    buttons([(k, f"{labels[k]} ({len(sets[k])})") for k in ("all", "good", "bad", "blank", "ok2")], show, "show" + level)
+
+    part = search(df.loc[sets[show]], "chk" + level)
+    cols = ["Application Number", "Student Name", "Degree", "Branch"] + list(CHECK)
+    body = ""
+    for n, (i, row) in enumerate(part.head(200).iterrows(), 1):
+        cells = "".join(f"<td class='{marks[i].get(c, '')}'>{html.escape(str(row[c])) or '—'}</td>" for c in cols)
+        body += f"<tr><td><i>{n}</i></td>{cells}</tr>"
+    head = "".join(f"<th>{CHECK.get(c, c)}</th>" for c in cols)
+    st.markdown(f"<div class='list'><table><thead><tr><th>#</th>{head}</tr></thead><tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
+    st.caption(f"कुल {len(part)} रिकॉर्ड · स्क्रीन पर पहले {min(len(part), 200)} · लाल = गलत, नीला = खाली, हरा = मंज़ूर")
+    st.download_button(f"📥 रंगीन Excel ({len(part)})", marked_excel(part[cols], marks), f"{level}_check.xlsx", type="primary")
+
+    wrong = {f"{df.at[i, 'Application Number']} · {df.at[i, 'Student Name']}": df.at[i, "Application Number"] for i in sets["bad"]}
+    if wrong:
+        chosen = st.multiselect("गलत विषय को सही मानना है तो student चुनें", list(wrong), key="ok" + level)
+        if st.button("✅ मंज़ूर करें", disabled=not chosen):
+            write_json("subject_rules.json", approved=sorted(approved | {wrong[c] for c in chosen}))
+            done(f"{len(chosen)} students मंज़ूर हुए।")
+
+
 def page_download():
     df = load()
     degree = st.selectbox("Degree", ["सभी"] + sorted(set(df["Degree"]) - {""}))
@@ -621,7 +720,7 @@ PAGES = {"नया प्रवेश": page_new, "Excel Upload": page_upload, 
          "Unique ID": lambda: page_number("Unique ID"), "Roll No.": lambda: page_number("Roll No."),
          "Enrollment No.": lambda: page_number("Enrollment No."), "Scholarship": page_scholarship,
          "Promotion": page_promotion, "CCE Marks": page_cce, "Result": page_result,
-         "Dashboard": page_dashboard, "Download": page_download, "Master Data": page_master,
+         "Dashboard": page_dashboard, "UG Panel": lambda: check_page("UG"), "PG Panel": lambda: check_page("PG"), "Download": page_download, "Master Data": page_master,
          "Subject Tools": page_subject, "Settings": page_settings, "Backup": page_backup}
 
 
