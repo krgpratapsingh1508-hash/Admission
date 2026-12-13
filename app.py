@@ -49,17 +49,15 @@ st.markdown("""<style>
 .sky .title{position:relative;z-index:3;padding:16px 12px 0}
 .stApp .sky .title b{display:block;color:#7A2E0E;font-size:27px;font-weight:800;line-height:1.3}.stApp .sky .title span{color:#9A4A12;font-weight:600}
 .sunwrap{position:absolute;left:50%;bottom:62px;width:160px;height:160px;margin-left:-80px;z-index:2;animation:rise 3s ease-out both}
-.sunwrap:has(details[open]){z-index:999999}
+.sunwrap:has(details[open]){z-index:999999;animation:none}
+.sky:has(details[open]){overflow:visible;z-index:999999}
 .rays{position:absolute;inset:-190px;border-radius:50%;background:repeating-conic-gradient(rgba(255,183,3,.45) 0 7deg,transparent 7deg 20deg);
  -webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);animation:spin 40s linear infinite}
 .sun{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#fff 0,#FFF3A0 50%,#FFC300 100%);box-shadow:0 0 45px 22px rgba(255,221,87,.8)}
 .logo{position:absolute;top:25px;left:25px;width:110px;height:110px}
 .logo summary{list-style:none;cursor:pointer}.logo summary::-webkit-details-marker{display:none}
 .logo img{width:110px;height:110px;border-radius:50%;object-fit:contain;background:#fff;border:3px solid #fff}
-.logo[open] img{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:85vmin;height:85vmin;border-radius:20px;z-index:999999;box-shadow:0 0 0 100vmax rgba(60,25,5,.75)}
-.logo.mine{top:auto;left:12px;bottom:12px;width:64px;height:64px;z-index:4}
-.logo.mine:not([open]) img{width:64px!important;height:64px!important}
-.logo.mine:has(img):is([open]){z-index:999999}
+.logo[open] img{position:fixed!important;left:50%;top:50%;transform:translate(-50%,-50%);width:85vmin!important;height:85vmin!important;max-width:none!important;border-radius:20px;z-index:999999;box-shadow:0 0 0 100vmax rgba(60,25,5,.75)}
 .bird{position:absolute;top:135px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
 .hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:110px;width:80%;bottom:-48px;left:-22%;background:#7CB342}
 .hill.two{left:45%;background:#558B2F;bottom:-60px}
@@ -302,18 +300,17 @@ def sky(small=False):
             cfg = json.load(f)
     except (OSError, ValueError):
         cfg = {}
-    mine = logo_html(cfg.get("logo_path", "logo pratap.png"), "logo mine")
-    # "college logo.jpg", "College_Logo.JPG", "collegelogo.jpeg" सब चलेंगे
-    college = next((p for p in sorted(os.listdir("."))
-                    if p.lower().replace(" ", "").replace("_", "").replace("-", "") in ("collegelogo.jpg", "collegelogo.jpeg", "collegelogo.png")), "")
-    logo = logo_html(college, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
+    # "Pratap Singh logo.png", "logo pratap.png" जैसी कोई भी pratap वाली image
+    path = next((p for p in sorted(os.listdir("."))
+                 if "pratap" in p.lower() and p.lower().endswith((".png", ".jpg", ".jpeg"))), cfg.get("logo_path", ""))
+    logo = logo_html(path, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = cfg.get("system_title", "")
     if not name or "Database" in name:
         name = "Admission Portal"
     st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><span>{cfg.get('header_mantra', 'ॐ श्री गुरवे नमः')}</span>"
                 f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र 2026-27</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
                 f"<div class='sunwrap'><div class='rays'></div><div class='sun'></div>{logo}</div>"
-                "<div class='hill'></div><div class='hill two'></div>" + mine + "</div>", unsafe_allow_html=True)
+                "<div class='hill'></div><div class='hill two'></div>" + "</div>", unsafe_allow_html=True)
 
 
 if "user" not in ss:
