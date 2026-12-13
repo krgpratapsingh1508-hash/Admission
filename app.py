@@ -57,6 +57,9 @@ st.markdown("""<style>
 .logo summary{list-style:none;cursor:pointer}.logo summary::-webkit-details-marker{display:none}
 .logo img{width:110px;height:110px;border-radius:50%;object-fit:contain;background:#fff;border:3px solid #fff}
 .logo[open] img{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:85vmin;height:85vmin;border-radius:20px;z-index:999999;box-shadow:0 0 0 100vmax rgba(60,25,5,.75)}
+.logo.mine{top:auto;left:12px;bottom:12px;width:64px;height:64px;z-index:4}
+.logo.mine:not([open]) img{width:64px!important;height:64px!important}
+.logo.mine:has(img):is([open]){z-index:999999}
 .bird{position:absolute;top:135px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
 .hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:110px;width:80%;bottom:-48px;left:-22%;background:#7CB342}
 .hill.two{left:45%;background:#558B2F;bottom:-60px}
@@ -284,26 +287,31 @@ def buttons(options, current, key):
 
 
 
+def logo_html(path, css):
+    if not path or not os.path.exists(path):
+        return ""
+    with open(path, "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    kind = "jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "png"
+    return f"<details class='{css}'><summary><img src='data:image/{kind};base64,{data}' alt='logo'></summary></details>"
+
+
 def sky(small=False):
     try:  # पुरानी app में Super Admin की चुनी हुई logo / नाम settings
         with open("pre_login_view_config.json", encoding="utf-8") as f:
             cfg = json.load(f)
     except (OSError, ValueError):
         cfg = {}
-    path = cfg.get("logo_path", "logo pratap.png")
+    mine = logo_html(cfg.get("logo_path", "logo pratap.png"), "logo mine")
+    college = next((p for p in ("college logo.png", "college logo.jpg", "college logo.jpeg") if os.path.exists(p)), "")
+    logo = logo_html(college, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = cfg.get("system_title", "")
     if not name or "Database" in name:
         name = "Admission Portal"
-    logo = "<div class='logo' style='text-align:center;font-size:60px'>🎓</div>"
-    if os.path.exists(path):
-        with open(path, "rb") as f:
-            data = base64.b64encode(f.read()).decode()
-        kind = "jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "png"
-        logo = f"<details class='logo'><summary><img src='data:image/{kind};base64,{data}' alt='logo'></summary></details>"
     st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><span>{cfg.get('header_mantra', 'ॐ श्री गुरवे नमः')}</span>"
                 f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र 2026-27</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
                 f"<div class='sunwrap'><div class='rays'></div><div class='sun'></div>{logo}</div>"
-                "<div class='hill'></div><div class='hill two'></div></div>", unsafe_allow_html=True)
+                "<div class='hill'></div><div class='hill two'></div>" + mine + "</div>", unsafe_allow_html=True)
 
 
 if "user" not in ss:
