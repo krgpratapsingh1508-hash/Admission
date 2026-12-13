@@ -303,7 +303,9 @@ def sky(small=False):
     except (OSError, ValueError):
         cfg = {}
     mine = logo_html(cfg.get("logo_path", "logo pratap.png"), "logo mine")
-    college = next((p for p in ("college logo.png", "college logo.jpg", "college logo.jpeg") if os.path.exists(p)), "")
+    # "college logo.jpg", "College_Logo.JPG", "collegelogo.jpeg" सब चलेंगे
+    college = next((p for p in sorted(os.listdir("."))
+                    if p.lower().replace(" ", "").replace("_", "").replace("-", "") in ("collegelogo.jpg", "collegelogo.jpeg", "collegelogo.png")), "")
     logo = logo_html(college, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = cfg.get("system_title", "")
     if not name or "Database" in name:
