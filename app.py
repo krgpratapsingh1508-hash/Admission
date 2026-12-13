@@ -36,20 +36,36 @@ MENU = {
 
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap');
-.stApp{background:#F4F6FB;color:#17213C;color-scheme:light}
+.stApp{background:linear-gradient(180deg,#FFE3C2 0,#FFF8EE 340px);color:#3B1C32;color-scheme:light}
+[data-testid="stHeader"]{background:transparent}
 .stApp p,.stApp label,.stApp input,.stApp button,.stApp h1,.stApp h3{font-family:'Mukta',sans-serif!important}
-.stApp h3,.stApp label p,.stApp [data-testid="stMetric"] *{color:#17213C!important}
+.stApp h3,.stApp label p,.stApp [data-testid="stMetric"] *{color:#3B1C32!important}
 .block-container{max-width:1050px;padding-top:3.5rem}
-.top{background:#1E3A8A;border-radius:16px;padding:16px 20px;margin-bottom:12px;border-bottom:5px solid #F59E0B}
-.stApp .top b{color:#fff;font-size:25px;display:block}.stApp .top span{color:#DBE4FF}
-[data-testid="stForm"]{background:#fff;border:1px solid #DCE3F5;border-radius:16px;padding:20px}
-.stApp input,.stApp textarea,.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div{background:#fff!important;color:#17213C!important;-webkit-text-fill-color:#17213C}
-.stApp [data-baseweb="select"] *,[data-baseweb="popover"] li{color:#17213C!important;-webkit-text-fill-color:#17213C}
+/* सूर्योदय */
+.sky{position:relative;overflow:hidden;border-radius:26px;height:330px;text-align:center;margin-bottom:14px;
+ background:linear-gradient(180deg,#4A1D4F 0,#B4436C 38%,#F9735B 68%,#FFC94D 100%)}
+.sky.small{height:130px}
+.sky .title{position:relative;z-index:3;padding-top:20px}
+.stApp .sky .title b{display:block;color:#fff;font-size:30px;font-weight:800}.stApp .sky .title span{color:#FFF0DC}
+.sun{position:absolute;left:50%;bottom:-25px;width:170px;height:170px;margin-left:-85px;border-radius:50%;z-index:1;
+ background:radial-gradient(circle,#FFFDF0 0,#FFE27A 45%,#FFA62B 100%);box-shadow:0 0 50px 25px rgba(255,214,102,.65);
+ animation:rise 1.8s cubic-bezier(.2,.8,.3,1) both}
+.sky.small .sun{width:90px;height:90px;margin-left:-45px;bottom:-35px}
+.hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:90px;width:75%;bottom:-48px;left:-20%;background:#6B2D4F}
+.hill.two{left:48%;background:#4A1D3F;bottom:-55px}
+@keyframes rise{from{transform:translateY(190px);opacity:.3}to{transform:translateY(0);opacity:1}}
+.steps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:14px 0}
+.steps span{background:#fff;border:1px solid #FFD9A8;border-radius:30px;padding:8px 16px;font-weight:600}
+[data-testid="stForm"]{background:#fff;border:0;border-top:6px solid #FFA62B;border-radius:22px;padding:22px;box-shadow:0 14px 40px rgba(180,67,108,.18)}
+.st-key-login_box [data-testid="stForm"]{animation:rise 1.2s .25s cubic-bezier(.2,.8,.3,1) both}
+.stApp input,.stApp textarea,.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div{background:#FFFBF5!important;color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
+.stApp [data-baseweb="select"] *,[data-baseweb="popover"] li{color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
 [data-baseweb="popover"] ul{background:#fff!important}
-.stApp button{background:#fff;color:#1E3A8A;border:1.5px solid #B9C6EC;border-radius:12px;min-height:46px}
+.stApp button{background:#fff;color:#3B1C32;border:1.5px solid #FFC98A;border-radius:14px;min-height:48px}
 .stApp button p{color:inherit!important;font-weight:600}
-.stApp button[data-testid^="stBaseButton-primary"]{background:#1D4ED8!important;color:#fff!important;border-color:#1D4ED8!important}
-[data-testid="stMetric"]{background:#fff;border:1px solid #DCE3F5;border-top:4px solid #1D4ED8;border-radius:14px;padding:12px}
+.stApp button[data-testid^="stBaseButton-primary"]{background:linear-gradient(90deg,#FFC94D,#FF8A4C)!important;color:#3B1C32!important;border:0!important;box-shadow:0 6px 16px rgba(249,115,22,.3)}
+[data-testid="stMetric"]{background:#fff;border:1px solid #FFD9A8;border-top:4px solid #FF8A4C;border-radius:16px;padding:12px}
+@media(prefers-reduced-motion:reduce){.sun,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
 
@@ -220,7 +236,7 @@ def page_dashboard():
                                  [len(df), len(load(PENDING)), int((df["Roll No."] == "").sum())]):
         col.metric(label, value)
     if len(df):
-        st.bar_chart(df["Degree"].replace("", "अन्य").value_counts())
+        st.bar_chart(df["Degree"].replace("", "अन्य").value_counts(), color="#FF8A4C")
 
 
 def page_download():
@@ -255,25 +271,40 @@ def buttons(options, current, key):
             st.rerun()
 
 
-st.markdown("<div class='top'><b>🎓 Admission Portal</b><span>सत्र 2026-27</span></div>", unsafe_allow_html=True)
+
+def sky(small=False):
+    st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><b>🎓 Admission Portal</b>"
+                "<span>नई सुबह, नया प्रवेश · सत्र 2026-27</span></div><div class='sun'></div>"
+                "<div class='hill'></div><div class='hill two'></div></div>", unsafe_allow_html=True)
+
 
 if "user" not in ss:
+    sky()
     _, mid, _ = st.columns([1, 1.4, 1])
-    with mid, st.form("login"):
-        st.subheader("Login")
-        user = st.selectbox("User", list(USERS))
-        password = st.text_input("Password", type="password")
-        if st.form_submit_button("Login करें", type="primary", use_container_width=True):
-            try:  # Streamlit Secrets का password हो तो वही चलेगा
-                real = st.secrets["passwords"][user]
-            except Exception:
-                real = USERS[user][0]
-            if password == real:
-                ss.user = user
+    with mid:
+        if not ss.get("show_login"):
+            if st.button("☀️ Login करें", type="primary", use_container_width=True):
+                ss.show_login = True
                 st.rerun()
-            st.error("गलत password")
+            st.markdown("<div class='steps'><span>📝 आवेदन</span><span>✅ जाँच</span><span>🆔 नंबर</span>"
+                        "<span>🎒 सेवाएँ</span><span>📊 परिणाम</span></div>", unsafe_allow_html=True)
+        else:
+            with st.container(key="login_box"), st.form("login"):
+                st.subheader("🌅 स्वागत है")
+                user = st.selectbox("👤 User", list(USERS))
+                password = st.text_input("🔑 Password", type="password")
+                if st.form_submit_button("Login करें", type="primary", use_container_width=True):
+                    try:  # Streamlit Secrets का password हो तो वही चलेगा
+                        real = st.secrets["passwords"][user]
+                    except Exception:
+                        real = USERS[user][0]
+                    if password == real:
+                        ss.user = user
+                        st.rerun()
+                    st.error("गलत password")
     st.stop()
 
+sky(small=True)
 left, right = st.columns([4, 1])
 left.markdown(f"👤 **{ss.user}**")
 if right.button("Logout", use_container_width=True):
