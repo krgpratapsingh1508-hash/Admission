@@ -30,7 +30,27 @@ html body div[data-testid="stHeadingWithActionElements"] h2{border-top-color:#F2
 html body div[data-testid="stHeadingWithActionElements"] h2::before{content:none!important}
 html body button[data-testid^="stBaseButton-primary"]{background:#14265C!important;border-color:#14265C!important;color:#fff!important;border-radius:8px!important}
 html body [data-testid="stForm"]{border-radius:0 0 12px 12px!important;box-shadow:0 12px 30px rgba(20,38,92,.14)!important;padding:24px!important}
-@media print{.ap-head,.ap-login{display:none!important}}
+
+.ap-hero{background:linear-gradient(160deg,#14265C,#2B47A0);color:#fff;border-radius:16px;padding:30px;border-bottom:6px solid #F2A900}
+.ap-hero h3{color:#fff!important;font-size:26px;margin:0 0 4px}
+.ap-hero .chip{display:inline-block;background:#F2A900;color:#14265C;font-weight:800;border-radius:20px;padding:3px 14px;margin-bottom:12px}
+.ap-hero li{list-style:none;margin:12px 0;font-size:16px;color:#E4EAFF}
+.ap-banner{border:1px solid #DCE2F4;border-left:8px solid #F2A900;border-radius:14px;padding:16px 20px;margin:6px 0 18px;background:linear-gradient(90deg,#FFF8E6,#fff)}
+.ap-banner b{font-size:22px;color:#14265C;display:block;margin-bottom:10px}
+.ap-steps{display:flex;flex-wrap:wrap;gap:8px}
+.ap-steps span{padding:5px 14px;border-radius:20px;background:#E9EDF8;color:#44527A;font-size:13px;font-weight:600}
+.ap-steps span.on{background:#14265C;color:#fff}
+html body [data-testid="stTextInput"] input,html body [data-testid="stNumberInput"] input,html body textarea,html body div[data-baseweb="select"]>div{border-radius:10px!important;border-color:#C5CEE8!important}
+html body [data-testid="stMetric"]{background:#fff;border:1px solid #DCE2F4;border-top:4px solid #F2A900;border-radius:14px;padding:14px 16px;box-shadow:0 6px 16px rgba(20,38,92,.07)}
+html body [data-testid="stExpander"] details{border:1px solid #DCE2F4!important;border-radius:14px!important;overflow:hidden}
+html body [data-testid="stExpander"] summary{background:#EEF1FB!important;font-weight:700}
+html body button[data-baseweb="tab"]{border-radius:22px!important;padding:6px 18px!important;background:#E9EDF8!important;margin-right:6px}
+html body button[data-baseweb="tab"][aria-selected="true"]{background:#14265C!important}
+html body button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
+html body [data-testid="stFileUploaderDropzone"]{border:2px dashed #2B47A0!important;border-radius:14px!important;background:#F5F7FE!important}
+html body [data-testid="stDataFrame"]{border:1px solid #DCE2F4;border-radius:12px;overflow:hidden}
+html body .stButton button,html body .stDownloadButton button,html body [data-testid="stFormSubmitButton"] button{border-radius:10px!important;font-weight:700!important;min-height:42px}
+@media print{.ap-banner,.ap-head,.ap-login{display:none!important}}
 </style>"""
 st.markdown(THEME, unsafe_allow_html=True)
 
@@ -2099,7 +2119,15 @@ if st.session_state.user_role is None:
         )
         st.markdown(header_html, unsafe_allow_html=True)
 
-    _l, _mid, _r = st.columns([1, 2, 1])
+    _l, _mid = st.columns([1, 1.1], gap="large")
+    with _l:
+        st.markdown(
+            "<div class='ap-hero'><span class='chip'>प्रवेश प्रारंभ</span><h3>ऑनलाइन प्रवेश पोर्टल</h3><ul>"
+            "<li>📝 आवेदन एवं डेटा प्रविष्टि</li><li>✅ जाँच, मिलान एवं अप्रूवल</li>"
+            "<li>🆔 यूनिक आईडी, रोल नंबर व नामांकन</li><li>🎒 छात्रवृत्ति एवं प्रमोशन</li>"
+            "<li>📊 CCE अंक एवं परिणाम</li></ul></div>",
+            unsafe_allow_html=True,
+        )
     with _mid:
         # 🔌 SSMS / DBeaver jaisa "Connect to Server" dialog
         st.markdown(
@@ -2344,6 +2372,18 @@ else:
             active_tabs_names = [names[k] for k in groups[group] if k in names]
         selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names)
         picked = selected_tab_ui.split(" : ")[0]
+        stages = {
+            "📝 प्रवेश": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
+            "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
+            "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
+            "📊 परीक्षा": ["P7", "P9"],
+            "🗂️ रिपोर्ट": ["P10", "P14", "P15", "N5", "N6"],
+        }
+        steps = "".join(f"<span class='{'on' if picked in v else ''}'>{k}</span>" for k, v in stages.items())
+        st.markdown(
+            f"<div class='ap-banner'><b>{selected_tab_ui.split(' : ', 1)[-1]}</b><div class='ap-steps'>{steps}</div></div>",
+            unsafe_allow_html=True,
+        )
         if picked in nep_panels:
             st.session_state["_nep_active"] = nep_panels[picked]
             run_section(2)
