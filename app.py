@@ -124,6 +124,10 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 [data-testid="stDataFrame"]{position:relative}
 [data-testid="stDataFrame"]::after{content:"";position:absolute;top:0;left:0;right:0;height:37px;z-index:20;touch-action:pan-y}
 .st-key-seltable [data-testid="stDataFrame"]::after{left:46px}  /* "सभी चुनें" वाला box खुला रहे */
+.p15h{font-size:20px;font-weight:700;color:#6B1A2E;padding-bottom:8px;border-bottom:4px double #C9A24B;margin:6px 0 14px}
+.p15i{background:#EAF3FF;border-radius:10px;padding:14px 16px;color:#14489B;margin-bottom:12px}.p15i code{background:transparent;color:#14489B}
+.stApp .st-key-p15tool button[data-testid^="stBaseButton-primary"]{background:#7B2038!important;border-radius:6px!important;box-shadow:none}
+.stApp .st-key-p15tool button[data-testid^="stBaseButton-primary"] p{color:#fff!important;font-size:15px}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -739,67 +743,68 @@ def page_master():
             done(f"{total} cells बदल दिए गए।")
 
 
+def p15_heading(text, note):
+    st.markdown(f"<div class='p15h'>{text}</div><div class='p15i'>{note}</div>", unsafe_allow_html=True)
+
+
 def page_subject():
     df = load()
-    st.subheader("🎓 Degree + Branch → Subject")
-    st.caption("B.A.(3) → Degree B.A., Duration 3, Subject B.A. (Branch)")
-    if st.button("🚀 सभी rows पर चलाएँ", type="primary", disabled=df.empty):
-        number = df["Degree"].str.extract(r"\((\s*\d+[^)]*)\)")[0]
-        df.loc[number.notna(), "Duration"] = number.dropna().str.strip()
-        df["Degree"] = df["Degree"].str.replace(r"\s*\([^)]*\)", "", regex=True).str.strip()
-        both = (df["Degree"] != "") & (df["Branch"] != "")
-        df.loc[both, "Subject"] = df.loc[both, "Degree"] + " (" + df.loc[both, "Branch"] + ")"
-        save(df)
-        done("Subject और Duration भर दिए गए।")
-    duration_list(df)
+    with st.container(key="p15tool"):
+        p15_heading("🎓 Degree + Branch → Subject Auto-Generator (Bracket → Duration)",
+                    "🔓 इस बटन को दबाने पर: Degree कॉलम के <code>(...)</code> ब्रैकेट में नंबर लिखा है तो वह उसी रो के Duration कॉलम में "
+                    "सेट होगा और Degree से ब्रैकेट हट जाएगा। फिर Subject कॉलम में <code>Degree (Branch)</code> लिखा जाएगा। उदाहरण: "
+                    "Degree = <code>M.Sc.</code>, Branch = <code>Home Science</code> → Subject = <code>M.Sc. (Home Science)</code>")
+        if st.button("🚀 Process Degree/Branch → Subject & Duration (All Rows)", type="primary", disabled=df.empty, use_container_width=True):
+            number = df["Degree"].str.extract(r"\([^)\d]*(\d+(?:\.\d+)?)[^)]*\)")[0]
+            df.loc[number.notna(), "Duration"] = number.dropna()
+            df["Degree"] = df["Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.replace(r"\s{2,}", " ", regex=True).str.strip()
+            subject = subject_names(df)
+            df.loc[subject != "", "Subject"] = subject[subject != ""]
+            save(df)
+            done(f"{int((subject != '').sum())} रिकॉर्ड्स process हुए, {int(number.notna().sum())} में Duration भरी गई।")
+
+        st.divider()
+        p15_heading("📚 Bulk Subject-Wise Duration Settings (Admin Control)",
+                    "🔓 <b>अनलॉक मोड सक्रिय:</b> किसी भी विषय के सामने <b>Select Duration</b> पर दबाकर उसकी अवधि बदलें। UG = 3, PG = 2 पहले से भरा है।")
+        names = subject_names(df)
+        names = names[names != ""]
+        if names.empty:
+            return st.info("अभी कोई Degree वाला student नहीं है।")
+        saved = read_json("portal_settings.json").get("durations", {})
+        rows = [[name, str(saved.get(name) or default_duration(df.at[i, "Degree"], df.at[i, "Duration"]))]
+                for i, name in names.drop_duplicates().sort_values().items()]
+        table_df = pd.DataFrame(rows, columns=["Subject Name", "Select Duration"])
+        options = sorted({"1", "2", "3", "4", "5", "6"} | set(table_df["Select Duration"]))
+        new = st.data_editor(table_df, hide_index=True, use_container_width=True, disabled=["Subject Name"], key="durgrid",
+                             height=35 * (len(table_df) + 1) + 3,  # पूरी list, बिना अंदर के scroll
+                             column_config={"Select Duration": st.column_config.SelectboxColumn("Select Duration", options=options, required=True)})
+        if st.button("💾 Apply & Update Bulk Subject Durations", type="primary", use_container_width=True):
+            chosen = dict(zip(new["Subject Name"], new["Select Duration"]))
+            df.loc[names.index, "Duration"] = names.map(chosen)
+            save(df)
+            write_json("portal_settings.json", durations=chosen)
+            done(f"{len(chosen)} विषय, {len(names)} students की Duration update हो गई।")
 
 
-def duration_list(df):
-    """हर Degree + Branch की पूरी सूची; UG = 3 Year, PG = 2 Year, ज़रूरत हो तो Edit।"""
-    st.subheader("📚 Subject के हिसाब से Duration")
-    degree = df["Degree"].str.replace(r"\s*\([^)]*\)", "", regex=True).str.strip()
+def subject_names(df):
+    """हर row के लिए 'Degree (Branch)'।"""
+    degree = df["Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.strip()
     branch = df["Branch"].str.strip()
-    names = degree.where(branch == "", degree + " (" + branch + ")")
-    names = names[degree != ""]
-    if names.empty:
-        return st.info("अभी कोई Degree वाला student नहीं है।")
-    saved = read_json("portal_settings.json").get("durations", {})
+    both = degree + " (" + branch + ")"
+    return both.where((degree != "") & (branch != ""), degree.where(degree != "", branch))
 
-    def duration_of(name):
-        if name in saved:
-            return saved[name]
-        sample = df.at[names[names == name].index[0], "Degree"]
-        written = re.search(r"\(\s*(\d)", sample)  # जैसे "M. A. (2-Year)"
-        return f"{written.group(1) if written else (2 if is_pg(sample) else 3)} Year"
 
-    counts = names.value_counts().sort_index()
-    result = {name: duration_of(name) for name in counts.index}
-    if st.button(f"✅ इस सूची की Duration सभी {len(names)} students में भरें", type="primary", use_container_width=True):
-        df.loc[names.index, "Duration"] = names.map(result)
-        save(df)
-        done("सभी students में Duration भर दी गई।")
-    query = st.text_input("🔍 Subject खोजें", key="du_q").lower()
-    for level, title in ((False, "🎓 UG"), (True, "📜 PG")):
-        group = [n for n in counts.index if is_pg(n) == level and query in n.lower()]
-        if not group:
-            continue
-        st.markdown(f"<div class='dept'>{title} · {len(group)} विषय</div>", unsafe_allow_html=True)
-        for n, name in enumerate(group, 1):
-            with st.container(border=True):
-                a, b, c = st.columns([6, 2, 2])
-                a.markdown(f"**{n}. {name}**  \n👥 {counts[name]} students")
-                b.markdown(f"<div class='years'>⏳ {result[name]}</div>", unsafe_allow_html=True)
-                if c.button("✏️ Edit", key="ed" + name, use_container_width=True):
-                    ss.editing = None if ss.get("editing") == name else name
-                    st.rerun()
-                if ss.get("editing") == name:
-                    value = st.text_input("सही Duration लिखें", result[name], key="val" + name).strip()
-                    if st.button("💾 Save", type="primary", key="sv" + name, disabled=not value):
-                        write_json("portal_settings.json", durations={**saved, name: value})
-                        df.loc[names.index[names == name], "Duration"] = value
-                        save(df)
-                        ss.editing = None
-                        done(f"{name} की Duration {value} कर दी गई।")
+def default_duration(degree, current):
+    written = re.search(r"\([^)\d]*(\d+)", degree)
+    if written:
+        return written.group(1)
+    number = re.search(r"\d+", str(current))
+    if number:
+        return number.group(0)
+    plain = degree.lower().replace(".", "").replace(" ", "")
+    if "llb" in plain and plain.startswith(("ba", "bcom", "bba", "bsc")):
+        return "5"
+    return "2" if is_pg(degree) else "3"
 
 
 def page_settings():
