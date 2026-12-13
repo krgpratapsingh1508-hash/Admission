@@ -411,13 +411,55 @@ def page_result():
     edit_marks(["Marks Obtained", "Result Status"], "res")
 
 
+SUBJECT_COLS = [("Branch", "📘 Major / Branch"), ("Minor Subjects", "📗 Minor"), ("Vocational Subjects", "🛠️ Vocational"),
+                ("MDC Subjects", "🧩 MDC"), ("PW/Ap/CE Subjects", "🤝 PW / Ap / CE")]
+
+
+def degree_groups(df):
+    """N5 जैसे डिग्री-वाइज़ समूह।"""
+    deg = df["Degree"].str.lower().str.replace(r"[.\s]", "", regex=True)
+    both = deg + (df["Branch"] + df["Subject"]).str.lower()
+    pg = deg.map(is_pg).astype(bool)
+    bsc, bcom = deg.str.startswith("bsc"), deg.str.startswith("bcom")
+    bio, comp = both.str.contains("biotech"), both.str.contains("computer")
+    groups = {"सभी": deg == deg, "UG": ~pg & (deg != ""), "PG": pg, "B.A.": deg.str.match(r"ba($|\(|hons)"),
+              "B.Sc.": bsc & ~bio, "B.Sc. Biotech": bsc & bio, "B.H.Sc.": deg.str.startswith("bhsc"),
+              "B.Com.": bcom & ~comp, "B.Com. Computer": bcom & comp}
+    return groups
+
+
 def page_dashboard():
     df = load()
-    for col, label, value in zip(st.columns(3), ["कुल प्रवेश", "जाँच बाकी", "Roll No. बाकी"],
+    for col, label, value in zip(st.columns(3), ["कुल प्रवेश", "Approval बाकी", "Roll No. बाकी"],
                                  [len(df), len(load(PENDING)), int((df["Roll No."] == "").sum())]):
         col.metric(label, value)
-    if len(df):
-        st.bar_chart(df["Degree"].replace("", "अन्य").value_counts(), color="#FF8A4C")
+    groups = degree_groups(df)
+    names = list(groups)
+    chosen = ss.get("degree") if ss.get("degree") in names else "सभी"
+    for row in (names[:5], names[5:]):
+        buttons([(n, f"{n} ({int(groups[n].sum())})") for n in row], chosen, "degree")
+    part = df[groups[chosen]]
+    if part.empty:
+        return st.info("इस Degree का अभी कोई student नहीं है।")
+    view = ss.get("view", "summary")
+    buttons([("summary", "📊 विषय Summary"), ("students", "👥 Students की पूरी List")], view, "view")
+    if view == "students":
+        part = search(part, "dash_q")
+        columns = BASIC + [c for c, _ in SUBJECT_COLS if c not in BASIC and c in part.columns]
+        table(part[columns])
+        st.download_button(f"📥 List डाउनलोड ({len(part)})", excel(part), "students.xlsx", type="primary")
+        return
+    sheets = []
+    for col, title in SUBJECT_COLS:
+        if col not in part.columns or not (part[col] != "").any():
+            continue
+        count = part[col].replace("", "(खाली)").value_counts().rename_axis("विषय").reset_index(name="Students")
+        sheets.append(count.assign(प्रकार=col))
+        with st.container(border=True):
+            st.markdown(f"<div class='dept'>{title} · {len(count)} विषय</div>", unsafe_allow_html=True)
+            table(count)
+    if sheets:
+        st.download_button("📥 Summary डाउनलोड", excel(pd.concat(sheets, ignore_index=True)), "summary.xlsx", type="primary")
 
 
 def page_download():
