@@ -62,7 +62,7 @@ st.markdown("""<style>
 .bird{position:absolute;top:135px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
 .hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:110px;width:80%;bottom:-48px;left:-22%;background:#7CB342}
 .hill.two{left:45%;background:#558B2F;bottom:-60px}
-.sky.small{height:250px}.sky.small .sunwrap{bottom:14px;width:130px;height:130px;margin-left:-65px}
+.sky.small{height:270px}.sky.small .sunwrap{bottom:14px;width:130px;height:130px;margin-left:-65px}
 .sky.small .logo{top:15px;left:15px;width:100px;height:100px}.sky.small .logo:not([open]) img{width:100px;height:100px}
 @keyframes rise{from{bottom:-170px}}
 @keyframes up{from{transform:translateY(120px);opacity:0}}
@@ -80,10 +80,21 @@ st.markdown("""<style>
 .stApp input,.stApp textarea,.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div{background:#FFFBF5!important;color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
 .stApp [data-baseweb="select"] *,[data-baseweb="popover"] li{color:#3B1C32!important;-webkit-text-fill-color:#3B1C32}
 [data-baseweb="popover"] ul{background:#fff!important}
-.stApp button{background:#fff;color:#3B1C32;border:1.5px solid #FFC98A;border-radius:14px;min-height:48px}
-.stApp button p{color:inherit!important;font-weight:600}
+.stButton button,.stDownloadButton button,[data-testid="stFormSubmitButton"] button{background:#fff!important;color:#3B1C32;border:1.5px solid #FFC98A;border-radius:14px;min-height:48px}
+.stButton button p,[data-testid="stFormSubmitButton"] button p{color:inherit!important;font-weight:600}
 .stApp button[data-testid^="stBaseButton-primary"]{background:linear-gradient(90deg,#FFC94D,#FF8A4C)!important;color:#3B1C32!important;border:0!important;box-shadow:0 6px 16px rgba(249,115,22,.3)}
 [data-testid="stMetric"]{background:#fff;border:1px solid #FFD9A8;border-top:4px solid #FF8A4C;border-radius:16px;padding:12px}
+.st-key-login_box [data-testid="stForm"]{padding:0 0 22px;border:2px solid #FFD38A;border-radius:28px;overflow:hidden}
+.st-key-login_box [data-testid="stForm"] [data-testid="stElementContainer"]:not(:first-child){padding:0 24px;box-sizing:border-box}
+.lhead{background:linear-gradient(135deg,#FFD166,#FF8A4C);text-align:center;padding:20px 12px 16px}
+.lhead em{display:block;width:62px;height:62px;line-height:62px;margin:0 auto 6px;border-radius:50%;background:#fff;font-style:normal;font-size:30px;box-shadow:0 0 0 8px rgba(255,255,255,.35)}
+.stApp .lhead b{display:block;font-size:24px;color:#5A1F06}.stApp .lhead span{color:#6B2D0C;font-weight:600}
+.st-key-login_box [data-baseweb="select"]>div,.st-key-login_box [data-baseweb="input"]{border:2px solid #FFD38A!important;border-radius:14px!important;min-height:52px;overflow:hidden}
+.st-key-login_box [data-baseweb="input"] button{background:transparent!important;border:0!important}
+.st-key-login_box [data-testid="InputInstructions"]{display:none}
+.meadow{height:120px;margin-top:22px;border-radius:0 0 26px 26px;background:radial-gradient(120% 100% at 15% 100%,#7CB342 55%,transparent 56%),radial-gradient(130% 90% at 90% 100%,#558B2F 55%,transparent 56%),linear-gradient(transparent,#FFEFB8);
+ display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px}
+.stApp .meadow span{color:#fff;font-weight:800;text-shadow:0 1px 4px #2E4A14}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -374,7 +385,7 @@ def page_subject():
 
 def page_settings():
     cfg, ps = read_json("pre_login_view_config.json"), read_json("portal_settings.json")
-    one, two, three, four = st.tabs(["📢 Notice", "🖼️ Header व Logo", "🔤 नाम व Hide", "📋 Lists"])
+    one, two, three, four = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists"])
     with one:
         notice = st.text_area("सूचना पटल", read_json("notice_board_schema.json").get("notice_text", ""), height=160)
         show = st.checkbox("Login page पर दिखाएँ", ps.get("show_notice", True))
@@ -385,17 +396,8 @@ def page_settings():
     with two:
         mantra = st.text_input("Mantra", cfg.get("header_mantra", "ॐ श्री गुरवे नमः"))
         title = st.text_input("College / Portal का नाम", cfg.get("system_title", "Admission Portal"))
-        up = st.file_uploader("नया Logo", type=["png", "jpg", "jpeg"])
-        size = st.slider("Logo size", 80, 140, ps.get("logo_size", 110))
-        fit = st.radio("Logo fit", ["contain", "cover"], horizontal=True, index=int(ps.get("logo_fit") == "cover"))
         if st.button("Header Save करें", type="primary"):
-            if up:
-                path = "portal_logo" + os.path.splitext(up.name)[1].lower()
-                with open(path, "wb") as f:
-                    f.write(up.getvalue())
-                write_json("portal_settings.json", logo=path)
             write_json("pre_login_view_config.json", header_mantra=mantra, system_title=title)
-            write_json("portal_settings.json", logo_size=size, logo_fit=fit)
             done("Header save हो गया।")
     with three:
         everything = [p for d, (_, pages) in MENU.items() if d != "Master" for p in pages]
@@ -462,12 +464,6 @@ def sky(small=False):
     # "Pratap Singh logo.png", "logo pratap.png" जैसी कोई भी pratap वाली image
     path = next((p for p in sorted(os.listdir("."))
                  if "pratap" in p.lower() and p.lower().endswith((".png", ".jpg", ".jpeg"))), cfg.get("logo_path", ""))
-    ps = read_json("portal_settings.json")
-    path = ps.get("logo", path)
-    size = ps.get("logo_size", 110)
-    fit = "cover" if ps.get("logo_fit") == "cover" else "contain"
-    st.markdown(f"<style>.logo:not([open]) img{{width:{size}px!important;height:{size}px!important;object-fit:{fit}}}"
-                f".sunwrap .logo{{left:{(160 - size) // 2}px!important;top:{(160 - size) // 2}px!important}}</style>", unsafe_allow_html=True)
     logo = logo_html(path, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = cfg.get("system_title", "")
     if not name or "Database" in name:
@@ -479,7 +475,7 @@ def sky(small=False):
 
 
 if "user" not in ss:
-    sky()
+    sky(small=ss.get("show_login", False))
     _, mid, _ = st.columns([1, 1.4, 1])
     with mid:
         if not ss.get("show_login"):
@@ -488,7 +484,7 @@ if "user" not in ss:
                 st.rerun()
         else:
             with st.container(key="login_box"), st.form("login"):
-                st.subheader("🌅 स्वागत है")
+                st.markdown("<div class='lhead'><em>🔐</em><b>स्वागत है</b><span>अपना User चुनकर Login करें</span></div>", unsafe_allow_html=True)
                 user = st.selectbox("👤 User", list(USERS))
                 password = st.text_input("🔑 Password", type="password")
                 if st.form_submit_button("Login करें", type="primary", use_container_width=True):
@@ -500,7 +496,13 @@ if "user" not in ss:
                         ss.user = user
                         st.rerun()
                     st.error("गलत password")
-    if not ss.get("show_login"):
+    if ss.get("show_login"):
+        _, mid, _ = st.columns([1, 1.4, 1])
+        if mid.button("← वापस", use_container_width=True):
+            ss.show_login = False
+            st.rerun()
+        st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
+    else:
         cards = "".join(f"<div class='step'><i>{n}</i><em>{icon}</em><b>{title}</b><small>{text}</small></div>" for n, (icon, title, text) in enumerate([
             ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("✅", "जाँच", "देखें और Approve करें"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
             ("🎒", "सेवाएँ", "Scholarship, Promotion"), ("📊", "परिणाम", "CCE और Result")], 1))
