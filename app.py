@@ -2130,7 +2130,7 @@ else:
             unsafe_allow_html=True
         )
         nep_panels = {
-            "N1": "📥 1. Entry / Upload Panel", "N2": "💻 2. Work / Approve Panel",
+            "N2": "💻 2. Work / Approve Panel",
             "N3": "🎓 3. UG Panel", "N4": "📜 4. PG Panel",
             "N5": "📊 5. Dashboard / Counter Panel", "N6": "⚙️ 6. Admin Panel",
         }
@@ -2138,7 +2138,7 @@ else:
             names = {n.split(" : ")[0]: n for n in active_tabs_names}
             names.update({k: f"{k} : {v.split('. ', 1)[1]}" for k, v in nep_panels.items()})
             groups = {
-                "📝 प्रवेश (Admission)": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
+                "📝 प्रवेश (Admission)": ["P1", "P13", "P2", "N2", "N3", "N4"],
                 "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
                 "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
                 "📊 परीक्षा एवं परिणाम": ["P7", "P9"],
@@ -2149,7 +2149,7 @@ else:
         selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names, format_func=lambda n: n.replace(" : ", " · ", 1))
         picked = selected_tab_ui.split(" : ")[0]
         stages = {
-            "📝 प्रवेश": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
+            "📝 प्रवेश": ["P1", "P13", "P2", "N2", "N3", "N4"],
             "🆔 नंबर आवंटन": ["P3", "P4", "P5"],
             "🎒 छात्र सेवाएँ": ["P6", "P8", "P12", "P11"],
             "📊 परीक्षा": ["P7", "P9"],
@@ -10042,90 +10042,43 @@ def generate_summary_excel_bytes(summary_df, sheet_name="Summary", students_df=N
 # =========================================================================
 # 📥 PANEL 1: ENTRY / UPLOAD PANEL (डेटा सुरक्षित अपलोड)
 # =========================================================================
-if active_panel == "📥 1. Entry / Upload Panel":
-    st.title("📥 Entry Panel - डेटा सुरक्षित अपलोड")
-    if is_panel_hidden("p1") and not is_admin_session:
-        st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
-        st.dataframe(pd.DataFrame(), use_container_width=True)
-        st.stop()
-    st.write("यहाँ अपनी मुख्य एक्सेल/CSV फ़ाइल अपलोड करें। यह डेटा सीधे समीक्षा और क्लीनिंग के लिए **Work / Approve Panel (P2)** में ट्रांसफर हो जाएगा।")
-    
-    # ✅ ट्रांसफर के बाद वाला सफलता संदेश (अपलोडर खाली होने के बाद दिखता है)
-    if st.session_state.pop("p1_transfer_done", False):
-        st.success("🎉 डेटा सफलतापूर्वक **Work / Approve Panel (P2)** में ट्रांसफर हो गया है! अब यहाँ से फ़ाइल हट गई है — नई फ़ाइल अपलोड की जा सकती है।")
-        st.balloons()
-
-    # एक्सेल या सीएसवी फ़ाइल अपलोड करने का विकल्प
-    # (key बदलते ही अपलोडर खाली हो जाता है — इसी से ट्रांसफर के बाद फ़ाइल हटाई जाती है)
-    if "p1_uploader_gen" not in st.session_state:
-        st.session_state["p1_uploader_gen"] = 0
-    f = st.file_uploader(
-        "अपनी फ़ाइल अपलोड करें (CSV / XLS / XLSX)",
-        type=["csv", "xls", "xlsx"],
-        key=f"p1_uploader_{st.session_state['p1_uploader_gen']}"
-    )
-    if f:
-        try:
-            if f.name.lower().endswith((".xls", ".xlsx")):
-                # 🔄 Excel फ़ाइल → पहले CSV में कन्वर्ट, फिर बिल्कुल CSV की तरह ही आगे प्रोसेस
-                raw_bytes = f.getvalue()
-                sheet_names = get_excel_sheet_names(raw_bytes)
-                sheet_choice = 0
-                if len(sheet_names) > 1:
-                    sheet_choice = st.selectbox("📑 कौन सी शीट लोड करनी है?", sheet_names, key="p1_sheet_select")
-                csv_bytes, n_rows = excel_bytes_to_csv_bytes(raw_bytes, sheet_choice)
-                st.info(f"🔄 Excel फ़ाइल '{f.name}' अपने-आप CSV में बदल दी गई ({n_rows} रोज़)।")
-                st.download_button(
-                    "📥 बदली हुई CSV फ़ाइल डाउनलोड करें (ज़रूरत हो तो)",
-                    data=csv_bytes,
-                    file_name=os.path.splitext(f.name)[0] + ".csv",
-                    mime="text/csv",
-                    key="p1_converted_csv_dl"
-                )
-                # CSV से वापस पढ़ना, ताकि डेटा बिल्कुल CSV अपलोड जैसा ही बर्ताव करे
-                df = pd.read_csv(io.BytesIO(csv_bytes), encoding="utf-8-sig")
-            else:
-                df = pd.read_csv(f)
-            st.success(f"🎉 फ़ाइल सफलतापूर्वक लोड हो गई ({len(df)} रोज़)!")
-
-            # 🆕 इस अपलोड को परमानेंट रूप से सेव करना (P5 मास्टर एक्सेल की Sheet 1 के लिए)
-            save_p1_last_upload(df, os.path.splitext(f.name)[0])
-            
-            # डेटा को P2 में ट्रांसफर करने का बटन
-            if st.button("📤 वर्क/अप्रूवल पैनल (P2) में ट्रांसफर करें", key="transfer_p2_btn", type="primary"):
-                # पुराने किसी भी रॉ (Temporary) डेटा को साफ़ करना
-                cursor.execute("DELETE FROM raw_store")
-                
-                # डेटाफ़्रेम को JSON में बदलकर सुरक्षित रूप से अस्थायी डेटाबेस में स्टोर करना
-                cursor.execute("INSERT INTO raw_store (data_json) VALUES (?)", (json.dumps(df.to_dict(orient='records')),))
-                conn.commit()
-                
-                # पुराने फ़ाइल के डिलीट किए गए कॉलम्स की सेटिंग्स को रीसेट करना
-                st.session_state["deleted_cols"] = [] 
-                
-                # 🧹 ट्रांसफर के बाद Entry Panel से फ़ाइल हटाना (अपलोडर रीसेट)
-                st.session_state["p1_uploader_gen"] += 1
-                st.session_state.pop("p1_sheet_select", None)
-                st.session_state["p1_transfer_done"] = True
-                st.rerun()
-        except Exception as e:
-            st.error(f"त्रुटि: {e}")
-
-# =========================================================================
-# 💻 PANEL 2: WORK / APPROVE PANEL (कॉलम मूव + लाइव स्प्लिट + डेटाबेस रूटिंग)
-# =========================================================================
-elif active_panel == "💻 2. Work / Approve Panel":
+if active_panel == "💻 2. Work / Approve Panel":
     st.title("💻 Work / Approve Panel - डेटा प्रोसेसिंग एवं अप्रूवल")
     if is_panel_hidden("p2") and not is_admin_session:
         st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
         st.dataframe(pd.DataFrame(), use_container_width=True)
         st.stop()
     
-    # Panel 1 से ट्रांसफर होकर आया हुआ Staging (Raw) डेटा लोड करना
+    # P15 का मास्टर डेटा (shared_student_database.csv) यहाँ लाना; मास्टर फ़ाइल में कोई बदलाव नहीं होता
+    if st.button("📥 P15 मास्टर डेटा से लाएँ", key="load_p15_master_btn", type="primary"):
+        master = pd.DataFrame()
+        if os.path.exists("shared_student_database.csv") and os.path.getsize("shared_student_database.csv") > 0:
+            master = pd.read_csv("shared_student_database.csv", dtype=str).fillna("")
+
+        def _app_no(rec):
+            return str(rec.get("Application Number") or rec.get("Admission Application Number") or "").strip()
+
+        cursor.execute("SELECT data_json FROM perma_store")
+        approved = set()
+        for (data_json,) in cursor.fetchall():
+            recs = json.loads(data_json or "[]")
+            approved.update(_app_no(r) for r in (recs if isinstance(recs, list) else [recs]))
+        approved.discard("")
+        records = [r for r in master.to_dict(orient="records") if _app_no(r) not in approved]
+        if records:
+            cursor.execute("DELETE FROM raw_store")
+            cursor.execute("INSERT INTO raw_store (data_json) VALUES (?)", (json.dumps(records),))
+            conn.commit()
+            st.session_state["deleted_cols"] = []
+            st.session_state.pop("col_reorder_select", None)
+            st.success(f"{len(records)} छात्र मास्टर डेटा से आ गए।")
+        else:
+            st.warning("मास्टर डेटा में कोई नया (बिना अप्रूव) छात्र नहीं मिला।")
+
     raw_df = load_raw_data()
     
     if raw_df is None or raw_df.empty:
-        st.info("📥 वर्तमान में कोई नई अपलोड की गई फ़ाइल पेंडिंग नहीं है। कृपया पहले 'Entry / Upload Panel (P1)' से फ़ाइल अपलोड करें।")
+        st.info("📥 वर्तमान में कोई नई अपलोड की गई फ़ाइल पेंडिंग नहीं है। ऊपर 'P15 मास्टर डेटा से लाएँ' बटन दबाएँ।")
     else:
         # --- कार्य 1: बेकार कॉलम हटाना ---
         st.subheader("🗑️ बेकार कॉलम हटाएं (Remove Unwanted Columns)")
@@ -10161,6 +10114,9 @@ elif active_panel == "💻 2. Work / Approve Panel":
         deg_col = next((c for c in final_raw_df.columns if any(k in c.lower() for k in ['deg', 'course', 'class'])), final_raw_df.columns)
         br_col = next((c for c in final_raw_df.columns if any(k in c.lower() for k in ['branch', 'stream', 'subject'])), final_raw_df.columns if len(final_raw_df.columns) > 1 else final_raw_df.columns)
         
+        if "Degree" in final_raw_df.columns: deg_col = "Degree"
+        if "Branch" in final_raw_df.columns: br_col = "Branch"
+
         # --- कार्य 3: विशिष्ट डिग्री / ब्रांच की पूरी रो डिलीट करना ---
         st.divider()
         st.subheader("❌ विशिष्ट डिग्री / ब्रांच की पूरी रो डिलीट करें")
@@ -10196,6 +10152,7 @@ elif active_panel == "💻 2. Work / Approve Panel":
         st.dataframe(final_raw_df, height=350, use_container_width=True)
         
         el_col = next((c for c in final_raw_df.columns if any(k in c.lower() for k in ['elig', 'qual', 'class', 'course', 'deg'])), final_raw_df.columns)
+        if "Degree" in final_raw_df.columns: el_col = "Degree"
         st.info(f"🔍 सिस्टम ऑटो-वर्गीकरण के लिए **'{el_col}'** कॉलम का उपयोग कर रहा है।")
         
         st.subheader("👀 लाइव प्री-विभाजन समीक्षा (Live Split Preview)")
