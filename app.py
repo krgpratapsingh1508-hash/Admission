@@ -11,46 +11,58 @@ st.set_page_config(layout="wide", page_title="Online Admission Portal", page_ico
 st.set_page_config = lambda *a, **k: None
 
 THEME = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap');
-html body [data-testid="stAppViewContainer"]{background:#F3F5FB!important;font-family:'Mukta',sans-serif!important}
-html body .block-container{background:#fff!important;border:0!important;border-top:6px solid #F2A900!important;
- border-radius:14px!important;box-shadow:0 10px 30px rgba(20,38,92,.10)!important;padding:3.5rem 2rem 3rem!important;margin:12px auto!important}
-.ap-head{display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#14265C;border-bottom:5px solid #F2A900;
- border-radius:12px;padding:18px 24px;margin-bottom:16px}
-.ap-mantra{color:#FFD466;font-weight:600}.ap-title{color:#fff;font-size:28px;font-weight:800;line-height:1.25}
-.ap-sub{color:#C9D3F5}
-.ap-login{background:#14265C;color:#fff;font-size:22px;font-weight:800;text-align:center;padding:14px;border-radius:12px 12px 0 0}
-.ap-login small{display:block;font-size:14px;font-weight:400;color:#C9D3F5}
-html body [data-testid="stSidebar"]{background:#14265C!important}
-html body [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){background:#F2A900!important;border-radius:8px!important}
-html body [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p{color:#14265C!important}
-html body [data-testid="stSidebar"] div[role="radiogroup"] label p::before{content:""!important}
-.db-tree-root,.db-tree-folder{display:none!important}
-html body div[data-testid="stHeadingWithActionElements"] h2{border-top-color:#F2A900!important;border-radius:8px!important}
-html body div[data-testid="stHeadingWithActionElements"] h2::before{content:none!important}
-html body button[data-testid^="stBaseButton-primary"]{background:#14265C!important;border-color:#14265C!important;color:#fff!important;border-radius:8px!important}
-html body [data-testid="stForm"]{border-radius:0 0 12px 12px!important;box-shadow:0 12px 30px rgba(20,38,92,.14)!important;padding:24px!important}
-
-.ap-hero{background:linear-gradient(160deg,#14265C,#2B47A0);color:#fff;border-radius:16px;padding:30px;border-bottom:6px solid #F2A900}
-.ap-hero h3{color:#fff!important;font-size:26px;margin:0 0 4px}
-.ap-hero .chip{display:inline-block;background:#F2A900;color:#14265C;font-weight:800;border-radius:20px;padding:3px 14px;margin-bottom:12px}
-.ap-hero li{list-style:none;margin:12px 0;font-size:16px;color:#E4EAFF}
-.ap-banner{border:1px solid #DCE2F4;border-left:8px solid #F2A900;border-radius:14px;padding:16px 20px;margin:6px 0 18px;background:linear-gradient(90deg,#FFF8E6,#fff)}
-.ap-banner b{font-size:22px;color:#14265C;display:block;margin-bottom:10px}
-.ap-steps{display:flex;flex-wrap:wrap;gap:8px}
-.ap-steps span{padding:5px 14px;border-radius:20px;background:#E9EDF8;color:#44527A;font-size:13px;font-weight:600}
-.ap-steps span.on{background:#14265C;color:#fff}
-html body [data-testid="stTextInput"] input,html body [data-testid="stNumberInput"] input,html body textarea,html body div[data-baseweb="select"]>div{border-radius:10px!important;border-color:#C5CEE8!important}
-html body [data-testid="stMetric"]{background:#fff;border:1px solid #DCE2F4;border-top:4px solid #F2A900;border-radius:14px;padding:14px 16px;box-shadow:0 6px 16px rgba(20,38,92,.07)}
-html body [data-testid="stExpander"] details{border:1px solid #DCE2F4!important;border-radius:14px!important;overflow:hidden}
-html body [data-testid="stExpander"] summary{background:#EEF1FB!important;font-weight:700}
-html body button[data-baseweb="tab"]{border-radius:22px!important;padding:6px 18px!important;background:#E9EDF8!important;margin-right:6px}
-html body button[data-baseweb="tab"][aria-selected="true"]{background:#14265C!important}
+@import url('https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap');
+:root{--n:#122257;--g:#F5A700;--bg:#EEF2FA;--line:#D9E0F2;color-scheme:light}
+html body .stApp,html body [data-testid="stAppViewContainer"]{background:var(--bg)!important;color:#1B2440!important}
+html body .stApp p,html body .stApp label,html body .stApp li,html body .stApp input,html body .stApp button,html body .stApp h1,html body .stApp h2,html body .stApp h3{font-family:'Mukta','Noto Sans Devanagari',sans-serif!important}
+html body [data-testid="stHeader"]{background:transparent!important}
+html body .block-container{max-width:1200px!important;padding:3.5rem 1.5rem 3rem!important;background:transparent!important;border:0!important;box-shadow:none!important}
+html body .stApp h1,html body .stApp h2,html body .stApp h3{color:var(--n)!important}
+html body div[data-testid="stHeadingWithActionElements"] h2{background:#fff!important;border:1px solid var(--line)!important;border-left:6px solid var(--g)!important;border-radius:12px!important;padding:12px 16px!important;font-size:21px!important}
+.ap-head{display:flex;gap:18px;align-items:center;background:linear-gradient(135deg,#122257,#2A49A6);border-bottom:5px solid var(--g);border-radius:18px;padding:18px 22px;margin-bottom:16px}
+.ap-head>div:last-child{min-width:0;overflow-wrap:anywhere}
+.ap-head .ap-mantra{color:#FFD873;font-weight:600}.ap-head .ap-title{color:#fff;font-size:27px;font-weight:800;line-height:1.25}.ap-head .ap-sub{color:#D5DEFA}
+.ap-hero{background:linear-gradient(160deg,#122257,#2A49A6);border-radius:18px;padding:26px;border-bottom:6px solid var(--g)}
+html body .stApp .ap-hero h3{color:#fff!important;font-size:24px}
+html body .stApp .ap-hero li{list-style:none;margin:10px 0;color:#E4EAFF!important}
+.ap-hero .chip{background:var(--g);color:var(--n);font-weight:800;border-radius:20px;padding:4px 14px}
+.ap-login{background:var(--n);color:#fff;font-size:21px;font-weight:800;text-align:center;padding:14px;border-radius:16px 16px 0 0}
+.ap-login small{display:block;font-size:14px;font-weight:400;color:#D5DEFA}
+.ap-banner{background:#fff;border:1px solid var(--line);border-top:5px solid var(--g);border-radius:16px;padding:14px 18px;margin:8px 0 18px;box-shadow:0 8px 22px rgba(18,34,87,.08)}
+.ap-banner b{display:block;font-size:22px;color:var(--n);margin-bottom:8px}
+.ap-steps{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.ap-steps span{white-space:nowrap;padding:5px 13px;border-radius:20px;background:var(--bg);color:#4A5578;font-size:13px;font-weight:600}
+.ap-steps span.on{background:var(--n);color:#fff}
+html body [data-testid="stForm"],html body [data-testid="stMetric"],html body [data-testid="stExpander"] details{background:#fff!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 8px 22px rgba(18,34,87,.07)!important}
+html body [data-testid="stForm"]{padding:20px!important}html body [data-testid="stMetric"]{padding:14px!important;border-top:4px solid var(--g)!important}
+/* इनपुट और ड्रॉपडाउन: हमेशा सफ़ेद पर गहरा अक्षर */
+html body .stApp div[data-baseweb="select"]>div,html body .stApp div[data-baseweb="input"],html body .stApp div[data-baseweb="base-input"],html body .stApp textarea,html body .stApp input{background:#fff!important;color:var(--n)!important;-webkit-text-fill-color:var(--n)!important;border-radius:10px!important}
+html body .stApp div[data-baseweb="select"] *,html body div[data-baseweb="popover"] li,html body div[data-baseweb="popover"] li *{color:var(--n)!important;-webkit-text-fill-color:var(--n)!important}
+html body div[data-baseweb="popover"] ul{background:#fff!important}
+html body .stButton button,html body .stDownloadButton button,html body [data-testid="stFormSubmitButton"] button{background:#fff!important;color:var(--n)!important;border:2px solid var(--n)!important;border-radius:12px!important;min-height:44px;font-weight:700!important}
+html body .stApp button[data-testid^="stBaseButton-primary"]{background:var(--n)!important}
+html body .stApp button[data-testid^="stBaseButton-primary"] p{color:#fff!important}
+html body button[data-baseweb="tab"]{background:#fff!important;border-radius:22px!important;padding:6px 16px!important;margin-right:6px;border:1px solid var(--line)!important}
+html body button[data-baseweb="tab"][aria-selected="true"]{background:var(--n)!important}
 html body button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
-html body [data-testid="stFileUploaderDropzone"]{border:2px dashed #2B47A0!important;border-radius:14px!important;background:#F5F7FE!important}
-html body [data-testid="stDataFrame"]{border:1px solid #DCE2F4;border-radius:12px;overflow:hidden}
-html body .stButton button,html body .stDownloadButton button,html body [data-testid="stFormSubmitButton"] button{border-radius:10px!important;font-weight:700!important;min-height:42px}
-@media print{.ap-banner,.ap-head,.ap-login{display:none!important}}
+html body [data-testid="stFileUploaderDropzone"]{background:#fff!important;border:2px dashed #2A49A6!important;border-radius:16px!important}
+/* साइडबार */
+html body [data-testid="stSidebar"]{background:#fff!important;border-right:1px solid var(--line)}
+.side-card{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#122257,#2A49A6);border-radius:16px;padding:14px;margin-bottom:12px;border-bottom:4px solid var(--g)}
+.side-card .db-side-ico{width:52px;height:52px;border-radius:50%;overflow:hidden;background:#fff;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:26px}
+.side-card img{width:100%;height:100%;object-fit:contain}
+.side-card b{color:#fff;font-size:17px;display:block}.side-card small{color:#D5DEFA}
+html body [data-testid="stSidebar"] div[role="radiogroup"]{gap:8px!important;width:100%}
+html body [data-testid="stSidebar"] div[role="radiogroup"] label{width:100%;background:var(--bg)!important;border:1px solid var(--line)!important;border-radius:12px!important;padding:10px 12px!important;margin:0!important}
+html body [data-testid="stSidebar"] div[role="radiogroup"] label>div:first-child{display:none}
+html body [data-testid="stSidebar"] div[role="radiogroup"] label p{font-size:15px!important;font-weight:600;color:var(--n)!important}
+html body [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){background:var(--n)!important;border-color:var(--n)!important;box-shadow:inset 5px 0 0 var(--g)}
+html body [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p{color:#fff!important}
+.ap-head .db-logo{background:#fff;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;max-width:100%}
+.db-session{background:#fff;border:1px solid var(--line);border-left:6px solid #1F9D55;border-radius:12px;padding:10px 14px;color:var(--n)}
+.db-sep{margin:0 8px;color:#9AA6C8}
+@media(max-width:640px){.ap-head .db-logo{width:auto!important;height:90px!important}html body .block-container{padding:3.5rem .7rem 2rem!important}.ap-head{flex-direction:column;text-align:center;padding:14px}.ap-head .ap-title{font-size:21px}}
+@media print{.ap-head,.ap-login,.ap-banner{display:none!important}}
 </style>"""
 st.markdown(THEME, unsafe_allow_html=True)
 
@@ -1676,234 +1688,11 @@ st.markdown(f"""
 #   Title-bar window, connection strip, stat tiles, Object Explorer (sidebar tree),
 #   breadcrumb ribbon, table-viewer grids, status bar. Sirf DESIGN — logic same.
 # ==========================================================
-_DB_SKIN_CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap');
-
-:root {
-    --db-ink: #0B1220;
-    --db-navy: #13233D;
-    --db-navy-2: #1B2B45;
-    --db-blue: #2F6FEB;
-    --db-blue-d: #1D4ED8;
-    --db-blue-l: #93C5FD;
-    --db-chrome: #E4E9F0;
-    --db-panel: #F4F7FB;
-    --db-line: #B9C5D3;
-    --db-line-d: #9AA9BC;
-    --db-green: #22C55E;
-    --db-mono: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
-}
-
-/* ---------- App chrome: grey workspace + white "document window" ---------- */
-[data-testid="stAppViewContainer"], .main {
-    background: var(--db-chrome) !important; background-image: none !important;
-}
-html, body, [data-testid="stAppViewContainer"] {
-    font-family: 'Inter', 'Noto Sans Devanagari', -apple-system, 'Segoe UI', sans-serif !important;
-}
-.block-container {
-    background: #FBFCFE !important; border: 1px solid var(--db-line-d); border-radius: 4px;
-    box-shadow: 0 4px 18px rgba(15,35,61,0.14);
-    margin-top: 12px !important; margin-bottom: 12px !important;
-    padding: 1rem 1.6rem 70px 1.6rem !important;
-}
-
-/* ---------- Window title-bar + connection strip + stat tiles ---------- */
-.db-win { border: 1px solid #0F1D33; border-radius: 4px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(11,18,32,0.25); }
-.db-win-bar {
-    display: flex; align-items: center; gap: 12px; padding: 7px 12px;
-    background: linear-gradient(180deg, #1F3A63 0%, #13233D 100%); color: #E2E8F0;
-    font-family: var(--db-mono); font-size: 12px; letter-spacing: 0.6px;
-}
-.db-dots i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
-.db-dots i:nth-child(1) { background: #EF4444; } .db-dots i:nth-child(2) { background: #F59E0B; } .db-dots i:nth-child(3) { background: #22C55E; }
-.db-win-title { font-weight: 700; color: #FFFFFF; }
-.db-win-ctl { margin-left: auto; color: #8CA0BD; letter-spacing: 6px; }
-.db-win-body { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 14px 18px; background: linear-gradient(135deg, #0F1D33 0%, #17294A 100%); }
-.db-logo { flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; border-radius: 4px; border: 2px solid var(--db-blue); box-shadow: 0 0 0 3px rgba(47,111,235,0.22); }
-.db-title { display: flex; flex-direction: column; gap: 3px; min-width: 240px; flex: 1; }
-.db-mantra { color: var(--db-blue-l); font-weight: 700; letter-spacing: 0.4px; line-height: 1.25; }
-.db-sys { color: #FFFFFF; font-family: 'Poppins','Inter',sans-serif; font-weight: 700; line-height: 1.2; }
-.db-conn { font-family: var(--db-mono); font-size: 11px; color: #7C8DA8; margin-top: 5px; letter-spacing: 0.3px; }
-.db-conn b { color: #A7F3D0; font-weight: 500; }
-.db-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.db-tile { min-width: 104px; padding: 8px 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-top: 3px solid var(--db-blue); border-radius: 3px; }
-.db-tile span { display: block; font-family: var(--db-mono); font-size: 9.5px; letter-spacing: 1.4px; color: #8CA0BD; }
-.db-tile b { display: block; font-family: var(--db-mono); font-size: 20px; color: #FFFFFF; line-height: 1.25; }
-.db-tile.ok { border-top-color: var(--db-green); } .db-tile.ok b { color: #86EFAC; font-size: 15px; line-height: 1.9; }
-.db-tile.warn { border-top-color: #F59E0B; } .db-tile.warn b { color: #FCD34D; font-size: 15px; line-height: 1.9; }
-.db-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; padding: 6px 14px; background: #0A1424; border-top: 1px solid #22324D; font-family: var(--db-mono); font-size: 11.5px; color: #94A3B8; }
-.db-strip b { color: #E2E8F0; font-weight: 500; }
-.db-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #F59E0B; margin-right: 6px; vertical-align: middle; }
-.db-dot.on { background: var(--db-green); box-shadow: 0 0 0 3px rgba(34,197,94,0.22), 0 0 8px var(--db-green); animation: dbPulse 2s infinite; }
-@keyframes dbPulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
-
-/* ---------- Login: "Connect to Server" dialog ---------- */
-.db-dialog-head {
-    display: flex; align-items: center; gap: 10px; padding: 9px 14px; margin-top: 8px;
-    background: linear-gradient(180deg, #1F3A63 0%, #13233D 100%); color: #FFFFFF;
-    border: 1px solid #0F1D33; border-radius: 4px 4px 0 0;
-    font-family: var(--db-mono); font-size: 13px; font-weight: 700; letter-spacing: 0.8px;
-}
-.db-dialog-head .db-x { margin-left: auto; color: #8CA0BD; font-weight: 400; }
-.db-props { width: 100%; border-collapse: collapse; background: #FFFFFF; border: 1px solid var(--db-line-d); border-top: none; }
-.db-props td { padding: 7px 14px; border-bottom: 1px solid #DDE4EC; font-size: 13px; }
-.db-props td:first-child { width: 190px; background: #EEF2F7; color: #475569; font-family: var(--db-mono); font-size: 12px; border-right: 1px solid #DDE4EC; }
-.db-props td:last-child { font-family: var(--db-mono); font-weight: 700; color: var(--db-navy); }
-.db-props td i { font-style: normal; color: #16A34A; }
-
-/* ---------- Breadcrumb ribbon (panel ke upar) ---------- */
-.db-ribbon {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 2px 0 14px 0; padding: 7px 12px;
-    background: var(--db-panel); border: 1px solid var(--db-line); border-left: 4px solid var(--db-blue); border-radius: 3px;
-    font-family: var(--db-mono); font-size: 12.5px; color: #475569;
-}
-.db-ribbon b { color: var(--db-navy); }
-.db-ribbon s { text-decoration: none; color: #94A3B8; padding: 0 2px; }
-.db-ribbon .db-rib-r { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
-.db-badge { padding: 2px 9px; border: 1px solid var(--db-line-d); background: #FFFFFF; border-radius: 3px; font-size: 11.5px; color: #334155; }
-.db-badge b { color: var(--db-blue-d); }
-.db-badge.ok { border-color: #86EFAC; background: #F0FDF4; } .db-badge.ok b { color: #15803D; }
-
-.db-session {
-    display: flex; align-items: center; gap: 10px; min-height: 42px; background: #FFFFFF;
-    border: 1px solid var(--db-line); border-left: 4px solid var(--db-green); border-radius: 3px;
-    padding: 8px 14px; font-size: 13.5px; color: #1B2430; box-shadow: 0 1px 3px rgba(15,35,61,0.08);
-}
-.db-session b { font-family: var(--db-mono); color: var(--db-navy); }
-.db-session .db-sep { color: #94A3B8; }
-
-/* ---------- Bottom status bar ---------- */
-.db-footer {
-    position: fixed; left: 0; right: 0; bottom: 0; height: 28px; z-index: 99;
-    display: flex; align-items: center; gap: 22px; padding: 0 16px;
-    background: var(--db-ink); border-top: 2px solid var(--db-blue);
-    font-family: var(--db-mono); font-size: 11px; color: #94A3B8; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden;
-}
-.db-footer b { color: #E2E8F0; font-weight: 500; }
-.db-footer .db-foot-r { margin-left: auto; color: #64748B; }
-
-/* ---------- Headings: panel title = table object tab, subheader = grid group header ---------- */
-.stMarkdown h2, div[data-testid="stHeadingWithActionElements"] h2 {
-    display: block !important; background: #FFFFFF !important; color: var(--db-navy) !important;
-    border: 1px solid var(--db-line-d) !important; border-top: 3px solid var(--db-blue) !important;
-    border-radius: 3px !important; padding: 9px 14px !important; margin-bottom: 14px !important;
-    font-size: 1.2rem !important; box-shadow: 0 2px 6px rgba(15,35,61,0.10);
-}
-div[data-testid="stHeadingWithActionElements"] h2 *, .stMarkdown h2 * { color: var(--db-navy) !important; }
-div[data-testid="stHeadingWithActionElements"] h2::before {
-    content: "▤ TABLE"; font-family: var(--db-mono); font-size: 11px; font-weight: 700; letter-spacing: 1.2px;
-    color: var(--db-blue-d); background: #E8F0FF; border: 1px solid #BBD2FF; border-radius: 3px;
-    padding: 3px 8px; margin-right: 12px; vertical-align: middle;
-}
-.stMarkdown h3, div[data-testid="stHeadingWithActionElements"] h3 {
-    display: block !important; background: #DDE4EC !important; border: 1px solid var(--db-line) !important;
-    border-left: 4px solid var(--db-blue) !important; border-radius: 3px !important;
-    padding: 6px 12px !important; color: var(--db-navy) !important; font-size: 1rem !important;
-}
-div[data-testid="stHeadingWithActionElements"] h3::before { content: "▾ "; font-family: var(--db-mono); color: var(--db-blue-d); }
-.stMarkdown h1, div[data-testid="stHeadingWithActionElements"] h1 { border-bottom: 3px solid var(--db-blue) !important; }
-
-/* ---------- Forms = record editor ---------- */
-[data-testid="stForm"] {
-    background: #FFFFFF !important; border: 1px solid var(--db-line-d) !important; border-top: none !important;
-    border-radius: 0 0 4px 4px !important; padding: 18px 18px 12px 18px !important;
-    box-shadow: 0 4px 12px rgba(15,35,61,0.10) !important;
-}
-
-/* ---------- Inputs: field-label + monospace value ---------- */
-label[data-testid="stWidgetLabel"] p { font-size: 12.5px !important; font-weight: 600 !important; color: #334155 !important; }
-.stTextInput input, .stNumberInput input, .stTextArea textarea {
-    font-family: var(--db-mono), 'Noto Sans Devanagari', monospace !important; font-size: 13.5px !important;
-    background: #FFFFFF !important; border: 1px solid var(--db-line-d) !important; border-radius: 3px !important;
-}
-.stSelectbox div[data-baseweb="select"] > div { border-radius: 3px !important; border-color: var(--db-line-d) !important; background: #FFFFFF !important; }
-.stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus { border-color: var(--db-blue) !important; box-shadow: 0 0 0 2px rgba(47,111,235,0.25) !important; }
-
-/* ---------- Buttons: flat toolbar buttons ---------- */
-.stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button {
-    border-radius: 3px !important; font-weight: 600 !important; padding: 0.5rem 1.1rem !important;
-}
-.stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"],
-[data-testid="stFormSubmitButton"] > button[kind^="primary"], button[data-testid="stBaseButton-primaryFormSubmit"] {
-    background: linear-gradient(180deg, #2F6FEB 0%, #1D4ED8 100%) !important; border: 1px solid #1E40AF !important; color: #FFFFFF !important;
-}
-.stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover,
-[data-testid="stFormSubmitButton"] > button[kind^="primary"]:hover, button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    background: linear-gradient(180deg, #4F86F7 0%, #2F6FEB 100%) !important; box-shadow: 0 3px 10px rgba(47,111,235,0.40) !important;
-}
-.stButton > button[kind="secondary"], button[data-testid="stBaseButton-secondary"],
-[data-testid="stFormSubmitButton"] > button[kind^="secondary"], button[data-testid="stBaseButton-secondaryFormSubmit"] {
-    background: linear-gradient(180deg, #FFFFFF 0%, #EEF2F7 100%) !important; color: var(--db-navy) !important; border: 1px solid var(--db-line-d) !important;
-}
-.stButton > button[kind="secondary"]:hover, button[data-testid="stBaseButton-secondary"]:hover,
-[data-testid="stFormSubmitButton"] > button[kind^="secondary"]:hover, button[data-testid="stBaseButton-secondaryFormSubmit"]:hover {
-    background: #E3EDFF !important; border-color: var(--db-blue) !important;
-}
-.stDownloadButton > button { background: linear-gradient(180deg, #16A34A 0%, #15803D 100%) !important; color: #fff !important; border: 1px solid #166534 !important; }
-
-/* ---------- Data grids ---------- */
-div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] {
-    border: 1px solid var(--db-line-d) !important; border-top: 3px solid var(--db-blue) !important;
-    border-radius: 3px !important; box-shadow: 0 2px 6px rgba(15,35,61,0.12) !important; background: #fff;
-}
-div[data-testid="stDataFrame"] [role="columnheader"], div[data-testid="stDataEditor"] [role="columnheader"] {
-    background: var(--db-navy-2) !important; color: #E2E8F0 !important; font-weight: 600 !important;
-}
-
-/* ---------- Tabs / expanders / metrics / alerts ---------- */
-div[data-baseweb="tab-list"] { gap: 2px; border-bottom: 1px solid var(--db-line-d); }
-button[data-baseweb="tab"] { font-weight: 600 !important; border-radius: 3px 3px 0 0 !important; background: #E9EEF5 !important; border: 1px solid var(--db-line) !important; border-bottom: none !important; }
-button[data-baseweb="tab"][aria-selected="true"] { color: var(--db-blue-d) !important; background: #FFFFFF !important; border-top: 3px solid var(--db-blue) !important; }
-div[data-baseweb="tab-highlight"] { background-color: transparent !important; height: 0 !important; }
-details { background: #FFFFFF !important; border: 1px solid var(--db-line) !important; border-left: 4px solid var(--db-blue) !important; border-radius: 3px !important; }
-div[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid var(--db-line); border-left: 4px solid var(--db-blue); border-radius: 3px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(15,35,61,0.08); }
-div[data-testid="stMetricLabel"] p { font-family: var(--db-mono); font-size: 11px !important; letter-spacing: 1px; color: #64748B !important; text-transform: uppercase; }
-div[data-testid="stAlert"] { border-radius: 3px !important; }
-div[data-testid="stCaptionContainer"], .stCaption { color: #64748B !important; }
-hr { border-top: 1px dashed #B8C4D4 !important; }
-
-/* ---------- Sidebar = Object Explorer (tree) ---------- */
-[data-testid="stSidebar"] { background: linear-gradient(180deg, #0B1220 0%, #0E1A2E 100%) !important; border-right: 1px solid #1E2D47 !important; }
-[data-testid="stSidebar"] * { color: #E2E8F0 !important; }
-[data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {
-    font-family: var(--db-mono) !important; font-size: 11px !important; font-weight: 700 !important; color: var(--db-blue-l) !important;
-    letter-spacing: 1.6px !important; border-bottom: 1px dashed rgba(147,197,253,0.35) !important; padding-bottom: 8px !important;
-}
-.db-side-head { display: flex; align-items: center; gap: 11px; padding: 2px 2px 12px 2px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.12); }
-.db-side-ico { width: 48px; height: 48px; border-radius: 5px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1D4ED8, #2F6FEB); font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); overflow: hidden; }
-.db-side-ico.db-zoomable { background: #FFFFFF; border: 2px solid #2F6FEB; width: auto; max-width: 76px; }
-.db-side-ico img { height: 100%; width: auto; max-width: 100%; display: block; object-fit: contain !important; }
-.db-zoomable, .db-zoomable img { cursor: zoom-in !important; }
-.db-zoomable { transition: transform 0.12s ease, box-shadow 0.12s ease; }
-.db-zoomable:hover { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(47,111,235,0.45); }
-/* logo-zoom helper iframe (height=0) ko jagah na gherne dein */
-[data-testid="stElementContainer"]:has(iframe[height="0"]), .element-container:has(iframe[height="0"]) { height: 0 !important; margin: 0 !important; overflow: hidden; position: absolute; }
-.db-side-user { font-family: var(--db-mono); font-size: 13px; font-weight: 700; color: var(--db-blue-l) !important; }
-.db-side-meta { font-family: var(--db-mono); font-size: 10.5px; color: #8CA0BD !important; letter-spacing: 0.5px; }
-.db-side-stats { display: flex; gap: 8px; margin: 0 0 14px 0; }
-.db-side-stats div { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-top: 2px solid var(--db-blue); border-radius: 3px; padding: 6px 9px; }
-.db-side-stats b { display: block; font-family: var(--db-mono); font-size: 15px; color: #FFFFFF !important; }
-.db-side-stats span { font-family: var(--db-mono); font-size: 9.5px; letter-spacing: 1.2px; color: #8CA0BD !important; }
-.db-tree-root, .db-tree-folder { font-family: var(--db-mono); font-size: 12px; letter-spacing: 0.3px; padding: 3px 4px; color: #CBD5E1 !important; }
-.db-tree-root { font-weight: 700; color: #FFFFFF !important; }
-.db-tree-folder { padding-left: 18px; color: #FCD34D !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] { gap: 1px !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] label {
-    background: transparent !important; border: none !important; border-left: 3px solid transparent !important; border-radius: 2px !important;
-    padding: 7px 10px 7px 34px !important; transform: none !important; box-shadow: none !important;
-}
-[data-testid="stSidebar"] div[role="radiogroup"] label p { font-family: var(--db-mono), 'Noto Sans Devanagari', monospace !important; font-size: 12.5px !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] label p::before { content: "▤  "; color: var(--db-blue-l); }
-[data-testid="stSidebar"] div[role="radiogroup"] label:hover { background: rgba(47,111,235,0.16) !important; border-left-color: var(--db-blue) !important; transform: none !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) { background: rgba(47,111,235,0.32) !important; border-left-color: #60A5FA !important; box-shadow: none !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p { color: #FFFFFF !important; font-weight: 700 !important; }
-[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p::before { content: "▣  "; color: #93C5FD; }
-
-@media print { .db-footer, .db-win, .db-session, .db-ribbon, .db-dialog-head, .db-props { display: none !important; } }
-</style>
-"""
+_DB_SKIN_CSS = """<style>
+.db-zoomable,.db-zoomable img{cursor:zoom-in!important}
+[data-testid="stElementContainer"]:has(iframe[height="0"]){height:0!important;margin:0!important;overflow:hidden;position:absolute}
+@media print{.db-session{display:none!important}}
+</style>"""
 st.markdown(_DB_SKIN_CSS, unsafe_allow_html=True)
 
 # 🔍 LOGO ZOOM: jahan bhi logo hai (login header, panel header, sidebar, P15 preview) us par
@@ -2289,12 +2078,12 @@ else:
         st.markdown(
             f"<div class='db-session'><i class='db-dot on'></i>🔑 सक्रिय सत्र: "
             f"<b>{_html_escape_lib.escape(str(username)).upper()}</b>"
-            f"<span class='db-sep'>|</span> भूमिका अधिकार: "
+            f"<span class='db-sep'>|</span> भूमिका: "
             f"<b>{_html_escape_lib.escape(str(role)).upper()}</b></div>",
             unsafe_allow_html=True
         )
     with col_top2:
-        if st.button("🔒 Secure Logout / Exit System", type="primary", use_container_width=True):
+        if st.button("🔒 लॉगआउट", type="primary", use_container_width=True):
             st.session_state.user_role = None
             st.session_state.logged_username = None
             st.session_state.cce_foil_generated = False
@@ -2334,23 +2123,10 @@ else:
                 '</div>'
             )
         else:
-            _side_ico_html = '<div class="db-side-ico">🗄️</div>'
+            _side_ico_html = '<div class="db-side-ico">🎓</div>'
+        _who = _html_escape_lib.escape(str(username)).title()
         st.sidebar.markdown(
-            f"""
-            <div class="db-side-head">
-                {_side_ico_html}
-                <div style="line-height:1.3;">
-                    <div class="db-side-user">{_html_escape_lib.escape(str(username)).upper()}</div>
-                    <div class="db-side-meta">{_html_escape_lib.escape(str(role)).upper()} · {len(active_tabs_names)} TABLE{'S' if len(active_tabs_names) != 1 else ''} ACTIVE</div>
-                </div>
-            </div>
-            <div class="db-side-stats">
-                <div><b>{_sr:,}</b><span>RECORDS</span></div>
-                <div><b>{_sc}</b><span>FIELDS</span></div>
-            </div>
-            <div class="db-tree-root">▾ 🗄️ master_live_db</div>
-            <div class="db-tree-folder">▾ 📁 Tables ({len(active_tabs_names)})</div>
-            """,
+            f"<div class='side-card'>{_side_ico_html}<div><b>{_who}</b><small>प्रवेश पोर्टल · कुल छात्र: {_sr:,}</small></div></div>",
             unsafe_allow_html=True
         )
         nep_panels = {
@@ -2370,7 +2146,7 @@ else:
             }
             group = st.sidebar.selectbox("विभाग चुनें", list(groups))
             active_tabs_names = [names[k] for k in groups[group] if k in names]
-        selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names)
+        selected_tab_ui = st.sidebar.radio("पैनल चुनें", options=active_tabs_names, format_func=lambda n: n.split(" : ", 1)[-1])
         picked = selected_tab_ui.split(" : ")[0]
         stages = {
             "📝 प्रवेश": ["P1", "P13", "P2", "N1", "N2", "N3", "N4"],
@@ -2391,20 +2167,6 @@ else:
         
         # 🎯 यहाँ फिक्स किया गया है (अंतिम भाग [0] को जोड़कर इसे दोबारा स्ट्रिंग बनाया गया है)
         current_panel_id = selected_tab_ui.split(" : ")[0]
-
-        # 🗄️ Breadcrumb ribbon: server › schema › table (panel) + live counts
-        _br, _bc = _db_stats()
-        st.markdown(
-            "<div class='db-ribbon print-hide'>"
-            "<span>🗄️ master_live_db <s>›</s> dbo <s>›</s> Tables <s>›</s> "
-            f"<b>{_html_escape_lib.escape(str(selected_tab_ui))}</b></span>"
-            "<span class='db-rib-r'>"
-            f"<span class='db-badge'>ROWS <b>{_br:,}</b></span>"
-            f"<span class='db-badge'>COLS <b>{_bc}</b></span>"
-            f"<span class='db-badge ok'>ACCESS <b>{_html_escape_lib.escape(str(role)).upper()}</b></span>"
-            "</span></div>",
-            unsafe_allow_html=True
-        )
 
         # ----------------------------------------------------------------------
         # P1: PANEL ENTRY MODULE (3 Scroll Lists & Multi-Format Upload System)
