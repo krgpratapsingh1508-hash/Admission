@@ -27,6 +27,15 @@ BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch"
 FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
 YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
 
+COLLEGE = "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)"
+
+
+def college_name():
+    """Settings में नाम बदला हो तो वही, वरना college का पूरा नाम।"""
+    name = read_json("pre_login_view_config.json").get("system_title", "")
+    return COLLEGE if not name or "Database" in name or name in ("Admission Portal", "College Name") else name
+
+
 USERS = {  # user: (password, विभाग)
     "Admission": ("Admission@123", ["Admission"]),
     "Number Allotment": ("Number@123", ["Numbers"]),
@@ -52,10 +61,10 @@ st.markdown("""<style>
 .stApp h3,.stApp label p,.stApp [data-testid="stMetric"] *{color:#3B1C32!important}
 .block-container{max-width:1050px;padding-top:3.5rem}
 /* सूर्योदय */
-.sky{position:relative;overflow:hidden;border-radius:26px;height:370px;text-align:center;margin-bottom:14px;
+.sky{position:relative;overflow:hidden;border-radius:26px;height:420px;text-align:center;margin-bottom:14px;
  background:linear-gradient(180deg,#CDEBFF 0,#FFF6CF 55%,#FFD166 100%)}
 .sky .title{position:relative;z-index:3;padding:16px 12px 0}
-.stApp .sky .title b{display:block;color:#7A2E0E;font-size:27px;font-weight:800;line-height:1.3}.stApp .sky .title span{color:#9A4A12;font-weight:600}
+.stApp .sky .title b{display:block;color:#7A2E0E;font-size:clamp(17px,4.6vw,25px);font-weight:800;line-height:1.3}.stApp .sky .title span{color:#9A4A12;font-weight:600}
 .sunwrap{position:absolute;left:50%;bottom:62px;width:160px;height:160px;margin-left:-80px;z-index:2;animation:rise 3s ease-out both}
 .sunwrap:has(details[open]){z-index:999999;animation:none}
 .sky:has(details[open]){overflow:visible;z-index:999999}
@@ -66,10 +75,10 @@ st.markdown("""<style>
 .logo summary{list-style:none;cursor:pointer}.logo summary::-webkit-details-marker{display:none}
 .logo img{width:110px;height:110px;border-radius:50%;object-fit:contain;background:#fff;border:3px solid #fff}
 .logo[open] img{position:fixed!important;left:50%;top:50%;transform:translate(-50%,-50%);width:85vmin!important;height:85vmin!important;max-width:none!important;border-radius:20px;z-index:999999;box-shadow:0 0 0 100vmax rgba(60,25,5,.75)}
-.bird{position:absolute;top:135px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
+.bird{position:absolute;top:175px;color:#7A2E0E;font-size:22px;animation:fly 14s linear infinite}
 .hill{position:absolute;z-index:2;border-radius:50% 50% 0 0;height:110px;width:80%;bottom:-48px;left:-22%;background:#7CB342}
 .hill.two{left:45%;background:#558B2F;bottom:-60px}
-.sky.small{height:270px}.sky.small .sunwrap{bottom:14px;width:130px;height:130px;margin-left:-65px}
+.sky.small{height:320px}.sky.small .sunwrap{bottom:14px;width:130px;height:130px;margin-left:-65px}
 .sky.small .logo{top:15px;left:15px;width:100px;height:100px}.sky.small .logo:not([open]) img{width:100px;height:100px}
 @keyframes rise{from{bottom:-170px}}
 @keyframes up{from{transform:translateY(120px);opacity:0}}
@@ -586,7 +595,7 @@ def page_list():
 
     titles = []
     with st.expander("✍️ प्रिंट हेडर कस्टमाइज़र (Print Header Text Customizer)"):
-        college = read_json("pre_login_view_config.json").get("system_title", "College Name")
+        college = college_name()
         saved = ps.get("header_lines", {})
         lines = [("1", "लाइन 1 (College का नाम)", college, 22), ("ugpg", "UG / PG वाली line", ugpg, 16),
                  ("2", "लाइन 2", "प्रवेश सूची", 17), ("3", "लाइन 3", "", 14), ("4", "लाइन 4", "", 13)]
@@ -596,6 +605,8 @@ def page_list():
                 continue
             old = saved.get(key if key != "ugpg" else "ugpg" + ugpg, [default, default_size, "#0F2A4A"])
             a, b, c = st.columns([6, 2, 1])
+            if key == "1" and (old[0] in ("", "College Name", "Admission Portal") or "Database" in old[0]):
+                old = [college, *old[1:]]
             text = a.text_input(label, old[0], key=f"ph{key}{ugpg if key == 'ugpg' else ''}")
             size_ = b.number_input("Size", 8, 40, int(old[1]), key="phs" + key)
             colour = c.color_picker("रंग", old[2], key="phc" + key)
@@ -1089,7 +1100,7 @@ def page_settings():
             done("Notice publish हो गया।")
     with two:
         mantra = st.text_input("Mantra", cfg.get("header_mantra", "ॐ श्री गुरवे नमः"))
-        title = st.text_input("College / Portal का नाम", cfg.get("system_title", "Admission Portal"))
+        title = st.text_input("College / Portal का नाम", college_name())
         if st.button("Header Save करें", type="primary"):
             write_json("pre_login_view_config.json", header_mantra=mantra, system_title=title)
             done("Header save हो गया।")
@@ -1207,9 +1218,7 @@ def sky(small=False):
     path = next((p for p in sorted(os.listdir("."))
                  if "pratap" in p.lower() and p.lower().endswith((".png", ".jpg", ".jpeg"))), cfg.get("logo_path", ""))
     logo = logo_html(path, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
-    name = cfg.get("system_title", "")
-    if not name or "Database" in name:
-        name = "Admission Portal"
+    name = college_name()
     st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><span>{cfg.get('header_mantra', 'ॐ श्री गुरवे नमः')}</span>"
                 f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र 2026-27</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
                 f"<div class='sunwrap'><div class='rays'></div><div class='sun'></div>{logo}</div>"
