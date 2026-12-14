@@ -358,6 +358,26 @@ def student_photos(numbers, side=48):
     return result
 
 
+ID_COLUMNS = ["Application Number", "Admission Application Number", "Enrollment No.", "Application Enrollment No.",
+              "Roll No.", "Unique ID"]
+
+
+def plain(value):
+    """मिलान के लिए '/', '-', space हटाएँ: 'JA/23-037' और 'JA23037' एक ही।"""
+    return re.sub(r"[^0-9a-z]", "", str(value).lower())
+
+
+def photo_names(df):
+    """फ़ाइल का नाम -> Application Number. दो students से मिलने वाला नाम छोड़ा जाता है।"""
+    found = {}
+    for col in ID_COLUMNS:
+        if col in df.columns:
+            for value, number in zip(df[col], df["Application Number"]):
+                if plain(value) and str(number).strip():
+                    found.setdefault(plain(value), set()).add(str(number).strip())
+    return {key: numbers.pop() for key, numbers in found.items() if len(numbers) == 1}
+
+
 def save_photos(files, known):
     """Images या ZIP से photos save करें। लौटाता है: (save हुईं, छूटे नाम)।"""
     items = []
@@ -370,8 +390,8 @@ def save_photos(files, known):
     saved, skipped = 0, []
     with contextlib.closing(photo_db()) as con, con:
         for name, raw in items:
-            number = os.path.splitext(name)[0].strip()
-            small = data_uri(io.BytesIO(raw), 400) if number in known else None
+            number = known.get(plain(os.path.splitext(name)[0]))
+            small = data_uri(io.BytesIO(raw), 400) if number else None
             if not small:
                 skipped.append(name)
                 continue
@@ -381,16 +401,16 @@ def save_photos(files, known):
 
 
 def photo_upload():
-    p15_heading("📷 Photo Upload", "हर photo का नाम उस student का <b>Application Number</b> रखें, जैसे <code>226057241.jpg</code>। "
+    p15_heading("📷 Photo Upload", "Photo का नाम student का <b>Application No., Enrollment No., Roll No.</b> या <b>Unique ID</b> रखें, जैसे <code>226057241.jpg</code>। "
                 "बहुत सारी photo हों तो एक <b>ZIP</b> बनाकर डालें।")
     if "photo_note" in ss:
         st.warning(ss.pop("photo_note"))
     files = st.file_uploader("Photos या ZIP चुनें", type=["jpg", "jpeg", "png", "zip"], accept_multiple_files=True, key="photofiles")
     if st.button("💾 Photos Database में Save करें", type="primary", disabled=not files, use_container_width=True):
-        known = (set(load()["Application Number"].str.strip()) | set(load(PENDING)["Application Number"].str.strip())) - {""}
+        known = photo_names(pd.concat([load(), load(PENDING)], ignore_index=True).fillna(""))
         saved, skipped = save_photos(files, known)
         if skipped:
-            ss.photo_note = f"{len(skipped)} photo save नहीं हुईं (नाम किसी Application Number से नहीं मिला): " + ", ".join(skipped[:10])
+            ss.photo_note = f"{len(skipped)} photo save नहीं हुईं (नाम नहीं मिला या दो students से मिलता है): " + ", ".join(skipped[:10])
         done(f"{saved} photo save हो गईं।")
     with contextlib.closing(photo_db()) as con:
         rows = con.execute("SELECT app_no, image FROM photos").fetchall()
