@@ -798,8 +798,159 @@ def page_promotion():
         done("Promotion हो गया।")
 
 
+# ---------- CCE (पुराने P7 के काम) ----------
+ONES = ("ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN "
+        "SEVENTEEN EIGHTEEN NINETEEN").split()
+TENS = "TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY".split()
+
+
+def in_words(mark):
+    mark = str(mark).strip()
+    if not mark.isdigit() or int(mark) > 99:
+        return mark.upper()
+    n = int(mark)
+    word = ONES[n] if n < 20 else TENS[n // 10 - 2] + (f" {ONES[n % 10]}" if n % 10 else "")
+    return word + " ONLY"
+
+
+def foil_html(pages, landscape, scale):
+    body = "".join(f"<div class='page'>{p}<div class='no'>Page {n} of {len(pages)}</div></div>" for n, p in enumerate(pages, 1))
+    return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
+@page{{size:A4 {'landscape' if landscape else 'portrait'};margin:8mm}}
+body{{font-family:'Times New Roman','Noto Serif Devanagari',serif;margin:0;color:#000;font-size:{12 * scale / 100:.1f}px}}
+.page{{page-break-after:always;padding-bottom:6px}}.page:last-child{{page-break-after:auto}}
+h2,h3,p{{text-align:center;margin:2px 0}}h2{{font-size:1.45em}}h3{{font-size:1.15em}}
+table{{width:100%;border-collapse:collapse;margin-top:6px}}th,td{{border:1px solid #000;padding:3px 4px;height:17px}}
+td.c{{text-align:center}}.two{{display:flex;gap:10px}}.two>div{{flex:1;min-width:0}}
+.sign{{display:flex;justify-content:space-between;margin-top:34px;font-weight:700}}.no{{text-align:right;font-size:.8em;margin-top:4px}}
+.noprint button{{width:100%;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#0F2A4A;color:#fff;margin-bottom:10px}}
+@media print{{.noprint{{display:none}}}}
+</style></head><body><div class='noprint'><button onclick='printList()'>🖨️ Print / PDF Save करें</button></div>
+<script>
+function printList() {{
+  try {{
+    var parent = window.parent.document, frame = parent.createElement('iframe');
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+    parent.body.appendChild(frame);
+    var doc = frame.contentWindow.document;
+    doc.open(); doc.write('<!DOCTYPE html>' + document.documentElement.outerHTML); doc.close();
+    setTimeout(function () {{ frame.contentWindow.focus(); frame.contentWindow.print(); }}, 400);
+    setTimeout(function () {{ parent.body.removeChild(frame); }}, 60000);
+  }} catch (error) {{ window.focus(); window.print(); }}
+}}
+</script>{body}</body></html>"""
+
+
+def foil_table(heads, rows):
+    e = html.escape
+    return ("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in heads) + "</tr></thead><tbody>"
+            + "".join("<tr>" + "".join(f"<td class='{'' if len(str(v)) > 12 else 'c'}'>{e(str(v))}</td>" for v in r) + "</tr>" for r in rows)
+            + "</tbody></table>")
+
+
+def foil_pages(kind, students, info, papers, parts, part_max, with_admission):
+    """students: dict की list; हर page का HTML लौटाता है।"""
+    head = "".join(f"<{t}>{html.escape(x)}</{t}>" for t, x in info if x)
+    sign = "<div class='sign'><span>Internal Examiner</span><span>Head of Department</span><span>Principal</span></div>"
+    size = 35 if kind == 0 else 25
+    step = size * 2 if kind == 0 else size
+    pages = []
+    for start in range(0, len(students), step):
+        chunk = students[start:start + step]
+        if kind == 0:  # University blank foil, दो हिस्से
+            halves = []
+            for side in (0, 1):
+                rows = [[start + side * size + i + 1, chunk[side * size + i]["roll"] if side * size + i < len(chunk) else "", "", ""]
+                        for i in range(size)]
+                halves.append("<div>" + foil_table(["S.No.", "Roll No.", "Marks (Figures)", "Marks (Words)"], rows) + "</div>")
+            pages.append(head + f"<div class='two'>{''.join(halves)}</div>" + sign)
+        elif kind == 1:  # अंक सहित
+            rows = [[start + i + 1, s["roll"], s["name"], s["father"], s["marks"], s["words"]] for i, s in enumerate(chunk)]
+            pages.append(head + foil_table(["S.No.", "Roll No.", "Student Name", "Father Name", "Marks", "In Words"], rows) + sign)
+        elif kind == 2:  # कई paper
+            rows = [[start + i + 1, s["roll"], s["name"]] + [""] * (papers + 1) for i, s in enumerate(chunk)]
+            pages.append(head + foil_table(["S.No.", "Roll No.", "Student Name"] + [f"Paper {p}" for p in range(1, papers + 1)] + ["Total"], rows) + sign)
+        else:  # CCE-1..N: अंक वाला और हस्ताक्षर वाला पन्ना
+            first = ["S.No."] + (["Admission No."] if with_admission else []) + ["Roll No.", "Student Name"]
+            for title, extra in (("MARKS", [f"TOTAL ({parts * part_max})"]), ("SIGNATURE", [])):
+                cols = [f"CCE-{k}" + (f" ({part_max})" if title == "MARKS" else "") for k in range(1, parts + 1)] + extra
+                rows = [[start + i + 1] + ([s["admission"]] if with_admission else []) + [s["roll"], s["name"]] + [""] * len(cols)
+                        for i, s in enumerate(chunk)]
+                pages.append(head + f"<h3>{title}</h3>" + foil_table(first + cols, rows) + sign)
+    return pages
+
+
 def page_cce():
-    edit_marks(["CCE Marks Obtained", "CCE Attendance Status"], "cce")
+    df = load()
+    if df.empty:
+        return st.info("अभी कोई प्रवेश नहीं है।")
+    p15_heading("🎯 Subject चुनें", "नीचे की अंक-प्रविष्टि और Foil Sheet, दोनों इसी चुनाव पर चलती हैं।")
+    a, b = st.columns(2)
+    kinds = [c for c in ["Branch"] + list(CHECK) if c in df.columns]
+    column = a.selectbox("Subject किस column से", kinds)
+    subject = b.selectbox("📚 Subject", sorted(set(df[column]) - {""}) or [""])
+    a, b = st.columns(2)
+    year = a.selectbox("📅 Year", ["All"] + sorted(set(df["Current Year"]) - {""}))
+    degree = b.selectbox("🎓 Degree", ["All"] + sorted(set(df[df[column] == subject]["Degree"]) - {""}))
+    keep = df[(df[column] == subject) & ((df["Current Year"] == year) | (year == "All")) & ((df["Degree"] == degree) | (degree == "All"))]
+    roll = keep["Roll No."].str.strip()
+    keep = keep.assign(_r=pd.to_numeric(roll, errors="coerce")).sort_values(["_r", "Roll No.", "Student Name"]).drop(columns="_r")
+    st.success(f"{len(keep)} students")
+    if keep.empty:
+        return
+
+    part = ss.get("ccepart", "entry")
+    buttons([("entry", "📝 1. CCE अंक भरें"), ("foil", "📄 2. Foil Sheet बनाएँ")], part, "ccepart")
+    if part == "entry":
+        maximum = st.number_input("अधिकतम अंक", 1, 100, 20)
+        cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
+        if "Remark" not in df.columns:
+            df["Remark"] = ""
+        view = keep.reindex(columns=cols).fillna("")
+        new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}",
+                             column_config={"CCE Marks Obtained": st.column_config.TextColumn(f"CCE Marks (Max {maximum})"),
+                                            "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance", options=["Present", "Absent", "Detained"])})
+        if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
+            new = new.fillna("")
+            marks = new["CCE Marks Obtained"].str.strip()
+            wrong = marks[(marks != "") & ~(pd.to_numeric(marks, errors="coerce").between(0, maximum))]
+            if len(wrong):
+                st.error(f"{len(wrong)} अंक गलत हैं (0 से {maximum} तक भरें): " + ", ".join(new.loc[wrong.index, "Student Name"].head(5)))
+            else:
+                df.loc[new.index, cols[4:]] = new[cols[4:]]
+                save(df)
+                done("CCE अंक save हो गए।")
+        list_tools(new)
+        return
+
+    formats = ["University Official Blank Foil (दो हिस्से)", "CCE Mark Entry (अंक सहित)", "CCE List (कई Paper)", "Signature Format (CCE-1 से CCE-4 + Total)"]
+    kind = formats.index(st.selectbox("📄 Foil Format", formats))
+    paper = st.text_input("📘 Paper का नाम / Code")
+    a, b = st.columns(2)
+    class_line = a.text_input("✍️ Class line", f"{degree if degree != 'All' else ''} {year if year != 'All' else ''}".strip(), key=f"cl{degree}{year}")
+    scale = b.number_input("🔠 Print Font Size (%)", 60, 160, 100)
+    papers, parts, part_max, with_admission = 4, 4, 5, True
+    if kind == 2:
+        papers = st.number_input("कितने Paper", 1, 8, 4)
+    if kind == 3:
+        a, b = st.columns(2)
+        parts = a.number_input("कितने CCE", 1, 6, 4)
+        part_max = b.number_input("हर CCE के अधिकतम अंक", 1, 50, 5)
+        with_admission = switch("cceadm", "✅ Admission No. दिखेगा", "⬜ Admission No. नहीं", True)
+    first_year = year == "1st Year" or switch("ccename", "✅ Roll No. न हो तो नाम छपेगा", "⬜ Roll No. न हो तो खाली")
+    students = []
+    for _, r in keep.iterrows():
+        absent = r.get("CCE Attendance Status", "") == "Absent"
+        mark = "ABSENT" if absent else r.get("CCE Marks Obtained", "")
+        students.append({"roll": r["Roll No."].strip() or (r["Student Name"].upper() if first_year else ""), "name": r["Student Name"],
+                         "father": r["Father Name"], "admission": r["Application Number"], "marks": mark, "words": in_words(mark)})
+    info = [("h2", college_name()), ("h3", "CONTINUOUS COMPREHENSIVE EVALUATION (CCE) - FOIL SHEET"),
+            ("p", f"Class: {class_line}    Subject: {subject}"), ("p", f"Paper: {paper}" if paper else "")]
+    pages = foil_pages(kind, students, info, int(papers), int(parts), int(part_max), with_admission)
+    page = foil_html(pages, kind in (2, 3), scale)
+    st.info(f"{len(pages)} पन्ने बनेंगे।")
+    components.html(page, height=620, scrolling=True)
+    st.download_button("📄 Foil File (HTML) डाउनलोड", page.encode("utf-8"), "cce_foil.html", use_container_width=True)
 
 
 def page_result():
