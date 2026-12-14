@@ -384,17 +384,32 @@ def page_approve():
             done("फ़ाइल हटा दी गई।")
 
 
-def print_page(table_df, titles, landscape, size, font, row_height, numeric_center=True):
+def college_logo():
+    """GitHub में रखी 'college logo.jpg/png' फ़ाइल, प्रिंट header के लिए।"""
+    name = next((p for p in sorted(os.listdir("."))
+                 if p.lower().replace(" ", "").replace("_", "").replace("-", "").startswith("collegelogo")
+                 and p.lower().endswith((".png", ".jpg", ".jpeg"))), "")
+    if not name:
+        return ""
+    with open(name, "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    return f"data:image/{'png' if name.lower().endswith('png') else 'jpeg'};base64,{data}"
+
+
+def print_page(table_df, titles, landscape, size, font, row_height, logo=""):
     """प्रिंट / PDF के लिए पूरा पन्ना: heading हर पेज की table के साथ।"""
     e = lambda v: html.escape(str(v))
     heads = "".join(f"<th>{e(c)}</th>" for c in table_df.columns)
     rows = "".join("<tr>" + "".join(f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
                                    for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
     top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
+    if logo:  # logo बाईं तरफ़, text बीच में
+        top = f"<img class='logo' src='{logo}' alt=''><div class='text'>{top}</div><span class='logo'></span>"
     return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
 @page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
 body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-.head{{border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
+.logo{{width:85px;height:85px;object-fit:contain;flex:none}}.text{{flex:1}}
+.head{{display:flex;align-items:center;gap:12px;justify-content:center;border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
 @page{{@bottom-center{{content:"Page No. " counter(page) " / " counter(pages);font-size:10px;font-family:Arial,sans-serif}}}}
 table{{width:100%;border-collapse:collapse;font-size:{size}px;margin-top:8px}}
 th,td{{border:1px solid #111;vertical-align:top;padding:4px 6px;text-align:left}}th{{background:#f2f2f2;text-align:center}}td{{height:{row_height}px}}td.c{{text-align:center}}
@@ -511,7 +526,10 @@ def page_list():
     view = keep.assign(Subject=subject[keep.index])[columns].rename(columns=labels)
     view.insert(0, "S. No.", range(1, len(view) + 1))
     st.success(f"सूची में {len(view)} students")
-    page = print_page(view, titles, landscape, int(size), font, int(row_height))
+    logo = college_logo()
+    if not logo:
+        st.warning("Header में college logo के लिए GitHub में 'college logo.jpg' फ़ाइल app.py के साथ रखें।")
+    page = print_page(view, titles, landscape, int(size), font, int(row_height), logo)
     components.html(page, height=560, scrolling=True)
     a, b = st.columns(2)
     a.download_button("📥 Excel", excel(view), "admission_list.xlsx", use_container_width=True)
