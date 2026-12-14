@@ -390,17 +390,33 @@ def print_page(table_df, titles, landscape, size, font, row_height, numeric_cent
     heads = "".join(f"<th>{e(c)}</th>" for c in table_df.columns)
     rows = "".join("<tr>" + "".join(f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
                                    for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
-    top = "".join(f"<div class='t{n}'>{e(t)}</div>" for n, t in enumerate(titles) if t.strip())
+    top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
     return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
 @page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
 body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-.t0{{font-size:22px;font-weight:800;text-align:center}}.t1,.t2{{font-size:15px;font-weight:600;text-align:center}}
+.head{{border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
+@page{{@bottom-center{{content:"Page No. " counter(page) " / " counter(pages);font-size:10px;font-family:Arial,sans-serif}}}}
 table{{width:100%;border-collapse:collapse;font-size:{size}px;margin-top:8px}}
-th,td{{border:1px solid #444;padding:4px 6px;text-align:left}}th{{background:#FFE7B0}}td{{height:{row_height}px}}td.c{{text-align:center}}
+th,td{{border:1px solid #111;vertical-align:top;padding:4px 6px;text-align:left}}th{{background:#f2f2f2;text-align:center}}td{{height:{row_height}px}}td.c{{text-align:center}}
 thead{{display:table-header-group}}tr{{page-break-inside:avoid}}
-button{{width:100%;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:linear-gradient(90deg,#FFC94D,#FF8A4C);color:#3B1C32;margin-bottom:10px;cursor:pointer}}
-@media print{{button{{display:none}}}}
-</style></head><body><button onclick="window.focus();window.print()">🖨️ Print / PDF Save करें</button>{top}
+.noprint{{display:flex;gap:10px;flex-wrap:wrap}}button{{flex:1;min-width:200px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#0F2A4A;color:#fff;margin-bottom:10px;cursor:pointer}}
+@media print{{.noprint{{display:none}}}}
+</style></head><body><div class="noprint"><button onclick="printList()">🖨️ Print List</button>
+<button onclick="printList()">📄 PDF Save करें</button></div>
+<script>
+function printList() {{
+  try {{
+    var parent = window.parent.document, frame = parent.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    parent.body.appendChild(frame);
+    var doc = frame.contentWindow.document;
+    doc.open(); doc.write('<!DOCTYPE html>' + document.documentElement.outerHTML); doc.close();
+    setTimeout(function () {{ frame.contentWindow.focus(); frame.contentWindow.print(); }}, 400);
+    setTimeout(function () {{ parent.body.removeChild(frame); }}, 60000);
+  }} catch (error) {{ window.focus(); window.print(); }}
+}}
+</script>
+<div class="head">{top}</div>
 <table><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></body></html>"""
 
 
@@ -436,15 +452,28 @@ def page_list():
         keep = keep[(paid >= pd.Timestamp(start)) & (paid <= pd.Timestamp(end))]
     keep = search(keep, "list")
 
-    with st.expander("✍️ Print Header (पन्ने के सबसे ऊपर)"):
-        old = ps.get("print_header", [read_json("pre_login_view_config.json").get("system_title", "College Name"), "प्रवेश सूची"])
-        titles = [st.text_input(label, old[n] if n < len(old) else "", key=f"ph{n}")
-                  for n, label in enumerate(["पहली line (College का नाम)", "दूसरी line", "तीसरी line"])]
+    titles = []
+    with st.expander("✍️ प्रिंट हेडर कस्टमाइज़र (Print Header Text Customizer)"):
+        college = read_json("pre_login_view_config.json").get("system_title", "College Name")
+        saved = ps.get("header_lines", {})
+        lines = [("1", "लाइन 1 (College का नाम)", college, 22), ("ugpg", "UG / PG वाली line", ugpg, 16),
+                 ("2", "लाइन 2", "प्रवेश सूची", 17), ("3", "लाइन 3", "", 14), ("4", "लाइन 4", "", 13)]
+        store = {}
+        for key, label, default, default_size in lines:
+            if key == "ugpg" and ugpg == "All":
+                continue
+            old = saved.get(key if key != "ugpg" else "ugpg" + ugpg, [default, default_size, "#0F2A4A"])
+            a, b, c = st.columns([6, 2, 1])
+            text = a.text_input(label, old[0], key=f"ph{key}{ugpg if key == 'ugpg' else ''}")
+            size_ = b.number_input("Size", 8, 40, int(old[1]), key="phs" + key)
+            colour = c.color_picker("रंग", old[2], key="phc" + key)
+            store[key if key != "ugpg" else "ugpg" + ugpg] = [text, int(size_), colour]
+            titles.append((text, size_, colour))
         if st.button("Header याद रखें"):
-            write_json("portal_settings.json", print_header=titles)
+            write_json("portal_settings.json", header_lines={**saved, **store})
             done("Header save हो गया।")
     if sub != "All":
-        titles = titles + [f"Subject: {sub}"] if len([t for t in titles if t]) < 3 else titles
+        titles.append((f"Subject: {sub}", 14, "#0F2A4A"))
 
     p15_heading("👁️ Column, क्रम और रूप", "यही चुनाव screen, Excel और Print तीनों पर लागू होता है।")
     basic = ["Application Number", "Student Name", "Father Name", "Mother Name", "Category", "Mobile Number", "Subject", "Remark"]
@@ -483,7 +512,7 @@ def page_list():
     view.insert(0, "S. No.", range(1, len(view) + 1))
     st.success(f"सूची में {len(view)} students")
     page = print_page(view, titles, landscape, int(size), font, int(row_height))
-    components.html(page, height=520, scrolling=True)
+    components.html(page, height=560, scrolling=True)
     a, b = st.columns(2)
     a.download_button("📥 Excel", excel(view), "admission_list.xlsx", use_container_width=True)
     b.download_button("📄 Print File (HTML)", page.encode("utf-8"), "admission_list.html", use_container_width=True)
