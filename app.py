@@ -11,6 +11,7 @@ import zipfile
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide")
 
@@ -383,9 +384,109 @@ def page_approve():
             done("फ़ाइल हटा दी गई।")
 
 
+def print_page(table_df, titles, landscape, size, font, row_height, numeric_center=True):
+    """प्रिंट / PDF के लिए पूरा पन्ना: heading हर पेज की table के साथ।"""
+    e = lambda v: html.escape(str(v))
+    heads = "".join(f"<th>{e(c)}</th>" for c in table_df.columns)
+    rows = "".join("<tr>" + "".join(f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
+                                   for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
+    top = "".join(f"<div class='t{n}'>{e(t)}</div>" for n, t in enumerate(titles) if t.strip())
+    return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
+@page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
+body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.t0{{font-size:22px;font-weight:800;text-align:center}}.t1,.t2{{font-size:15px;font-weight:600;text-align:center}}
+table{{width:100%;border-collapse:collapse;font-size:{size}px;margin-top:8px}}
+th,td{{border:1px solid #444;padding:4px 6px;text-align:left}}th{{background:#FFE7B0}}td{{height:{row_height}px}}td.c{{text-align:center}}
+thead{{display:table-header-group}}tr{{page-break-inside:avoid}}
+button{{width:100%;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:linear-gradient(90deg,#FFC94D,#FF8A4C);color:#3B1C32;margin-bottom:10px;cursor:pointer}}
+@media print{{button{{display:none}}}}
+</style></head><body><button onclick="window.focus();window.print()">🖨️ Print / PDF Save करें</button>{top}
+<table><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></body></html>"""
+
+
 def page_list():
-    df = search(load(), "list")
-    table(df[BASIC + ["Unique ID", "Roll No.", "Status"]])
+    df = load()
+    if df.empty:
+        return st.info("अभी कोई प्रवेश नहीं है।")
+    if "Remark" not in df.columns:
+        df["Remark"] = ""
+    ps = read_json("portal_settings.json")
+    subject = df["Subject"].where(df["Subject"] != "", subject_names(df))
+    level = df["Degree"].map(is_pg).map({True: "Post Graduate", False: "Under Graduate"})
+
+    p15_heading("🔍 List के Filter", "जो चाहिए वही चुनें; 'All' का मतलब सभी।")
+    a, b, c = st.columns(3)
+    year = a.selectbox("1. Admission Year", ["All"] + sorted(set(df["Admission Year"]) - {""}))
+    ugpg = b.selectbox("2. UG / PG", ["All", "Under Graduate", "Post Graduate"])
+    scope = df.index[((df["Admission Year"] == year) | (year == "All")) & ((level == ugpg) | (ugpg == "All"))]
+    sub = c.selectbox("3. Subject", ["All"] + sorted(set(subject[scope]) - {""}))
+    keep = df.loc[scope]
+    if sub != "All":
+        keep = keep[subject[scope] == sub]
+    a, b = st.columns(2)
+    col = a.selectbox("4. किसी और Column से Filter", ["None"] + list(df.columns))
+    if col != "None":
+        value = b.selectbox(f"5. '{col}' का मान", ["All"] + sorted(set(keep[col]) - {""}))
+        if value != "All":
+            keep = keep[keep[col] == value]
+    if switch("paydate", "📆 Payment Date से Filter चालू", "📆 Payment Date से Filter करें"):
+        a, b = st.columns(2)
+        start, end = a.date_input("कब से"), b.date_input("कब तक")
+        paid = pd.to_datetime(keep["Payment Date"], dayfirst=True, errors="coerce", format="mixed")
+        keep = keep[(paid >= pd.Timestamp(start)) & (paid <= pd.Timestamp(end))]
+    keep = search(keep, "list")
+
+    with st.expander("✍️ Print Header (पन्ने के सबसे ऊपर)"):
+        old = ps.get("print_header", [read_json("pre_login_view_config.json").get("system_title", "College Name"), "प्रवेश सूची"])
+        titles = [st.text_input(label, old[n] if n < len(old) else "", key=f"ph{n}")
+                  for n, label in enumerate(["पहली line (College का नाम)", "दूसरी line", "तीसरी line"])]
+        if st.button("Header याद रखें"):
+            write_json("portal_settings.json", print_header=titles)
+            done("Header save हो गया।")
+    if sub != "All":
+        titles = titles + [f"Subject: {sub}"] if len([t for t in titles if t]) < 3 else titles
+
+    p15_heading("👁️ Column, क्रम और रूप", "यही चुनाव screen, Excel और Print तीनों पर लागू होता है।")
+    basic = ["Application Number", "Student Name", "Father Name", "Mother Name", "Category", "Mobile Number", "Subject", "Remark"]
+    columns = st.multiselect("Columns", list(df.columns), default=[c for c in ps.get("print_columns", basic) if c in df.columns], key="pcols")
+    columns = columns or ["Application Number", "Student Name"]
+    a, b, c = st.columns(3)
+    order = a.selectbox("🔀 क्रम", ["Student Name", "Application Number", "Roll No.", "Unique ID", "Subject", "जैसा Data में है"])
+    landscape = b.selectbox("🖨️ पन्ना", ["Landscape (आड़ा)", "Portrait (खड़ा)"]).startswith("Land")
+    font = c.selectbox("🔤 Font", ["'Mukta', 'Noto Sans Devanagari', sans-serif", "Arial, sans-serif", "'Times New Roman', serif"],
+                       format_func=lambda f: f.split(",")[0].strip("'"))
+    a, b = st.columns(2)
+    size = a.number_input("Font size", 6, 24, 11)
+    row_height = b.number_input("Row की ऊँचाई (लिखने की जगह)", 14, 80, 18)
+    if "Remark" in columns and not switch("premark", "📝 Remark column Print में आएगा", "📝 Remark column Print में नहीं आएगा", True):
+        columns = [c for c in columns if c != "Remark"]
+
+    if order in keep.columns:
+        keep = keep.sort_values(order, key=lambda s: s.str.lower(), kind="stable")
+    labels = ps.get("print_labels", {})
+    with st.expander("🔤 Column के छपने वाले नाम बदलें"):
+        names = st.data_editor(pd.DataFrame({"Column": columns, "छपने वाला नाम": [labels.get(c, c) for c in columns]}),
+                               disabled=["Column"], hide_index=True, use_container_width=True, key="plabels")
+        if st.button("नाम और Columns याद रखें"):
+            write_json("portal_settings.json", print_labels={**labels, **dict(zip(names["Column"], names["छपने वाला नाम"]))},
+                       print_columns=columns)
+            done("नाम और columns save हो गए।")
+    with st.expander("📝 Remark लिखें"):
+        notes = st.data_editor(keep[["Application Number", "Student Name", "Remark"]], disabled=["Application Number", "Student Name"],
+                               hide_index=True, use_container_width=True, key=f"rem{hash(tuple(keep.index))}")
+        if st.button("💾 Remark Save करें", type="primary"):
+            df.loc[notes.index, "Remark"] = notes["Remark"].fillna("")
+            save(df)
+            done("Remark save हो गए।")
+
+    view = keep.assign(Subject=subject[keep.index])[columns].rename(columns=labels)
+    view.insert(0, "S. No.", range(1, len(view) + 1))
+    st.success(f"सूची में {len(view)} students")
+    page = print_page(view, titles, landscape, int(size), font, int(row_height))
+    components.html(page, height=520, scrolling=True)
+    a, b = st.columns(2)
+    a.download_button("📥 Excel", excel(view), "admission_list.xlsx", use_container_width=True)
+    b.download_button("📄 Print File (HTML)", page.encode("utf-8"), "admission_list.html", use_container_width=True)
 
 
 def page_number(col):
