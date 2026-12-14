@@ -210,6 +210,7 @@ def edit_marks(columns, key):
         df.loc[new.index, columns] = new[columns]
         save(df)
         done("Save हो गया।")
+    list_tools(new)
 
 
 def table(df, limit=300):
@@ -220,6 +221,7 @@ def table(df, limit=300):
         rows = f"<tr><td colspan='{len(df.columns) + 1}' class='none'>🌼 अभी कोई रिकॉर्ड नहीं</td></tr>"
     st.markdown(f"<div class='list'><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
     st.caption(f"कुल {len(df)} रिकॉर्ड" + (f" · पहले {limit} दिख रहे हैं" if len(df) > limit else ""))
+    list_tools(df)
 
 
 def switch(key, on_text, off_text, default=False):
@@ -231,6 +233,29 @@ def switch(key, on_text, off_text, default=False):
             ss[state] = not value
             st.rerun()
     return value
+
+
+def list_tools(df):
+    """हर list के नीचे: Photo column, Print और PDF।"""
+    ss["_list_no"] = ss.get("_list_no", 0) + 1
+    key = f"{ss.get('page', '')}{ss['_list_no']}"
+    if df.empty or not switch("lt" + key, "🖨️ Print / PDF / Photo खुला है, बंद करें", "🖨️ Print / PDF / Photo"):
+        return
+    df = df.drop(columns=["S.No.", "S. No.", "चुनें", "📷 Photo"], errors="ignore").reset_index(drop=True)
+    columns = list(df.columns)
+    if len(columns) > 8:
+        basic = [c for c in BASIC + ["Subject", "Roll No."] if c in columns] or columns[:7]
+        columns = st.multiselect("Print के Column", columns, default=basic, key="ltc" + key) or basic
+    view = df[columns].fillna("")
+    view.insert(0, "S. No.", range(1, len(view) + 1))
+    printed = view.copy()
+    if "Application Number" in df.columns:
+        if switch("ltp" + key, "📷 Photo column चालू है", "📷 Photo column जोड़ें"):
+            printed.insert(1, "Photo", [p or "" for p in student_photos(df["Application Number"], 140)])
+    titles = [(college_name(), 22, "#0F2A4A"), (f"{ss.get('page', '')} सूची", 17, "#0F2A4A")]
+    page = print_page(printed, titles, len(printed.columns) > 6, 11, "'Mukta', 'Noto Sans Devanagari', sans-serif", 18, college_logo())
+    components.html(page, height=460, scrolling=True)  # ऊपर Print और PDF के button
+    st.download_button("📥 Excel", excel(view), "list.xlsx", key="ltx" + key)
 
 
 def page_new():
@@ -458,6 +483,7 @@ def page_approve():
         no_cols = st.multiselect("ये Column न लें", [c for c in data.columns if c not in ("Application Number", "Student Name", "Uploaded File Name")])
     data = data[~data["Degree"].isin(no_degree) & ~data["Branch"].isin(no_branch)].drop(columns=no_cols)
     data = data.loc[:, (data != "").any()]  # पूरी खाली columns न दिखाएँ
+    list_tools(data)
     direct, merge = st.tabs(["✅ सीधे Approve", "🔀 Merge करके Approve"])
     master = load()
 
@@ -674,7 +700,63 @@ def page_list():
     b.download_button("📄 Print File (HTML)", page.encode("utf-8"), "admission_list.html", use_container_width=True)
 
 
+def number_print(col, only_filled=False):
+    """Print सूची (photo column के साथ); only_filled: सिर्फ़ जिनमें col भरा है।"""
+    df = load()
+    if df.empty:
+        return st.info("अभी कोई प्रवेश नहीं है।")
+    subject = df["Subject"].where(df["Subject"] != "", subject_names(df))
+    a, b, c = st.columns(3)
+    if only_filled:
+        df = df[df[col].str.strip() != ""]
+        if df.empty:
+            return st.info(f"अभी किसी student के {col} column में कुछ नहीं लिखा है।")
+        subject = subject[df.index]
+        state = a.selectbox(col, ["सभी"] + sorted(set(df[col])), key="np_state" + col)
+    else:
+        state = a.selectbox("कौन से students", ["सभी", f"{col} वाले", f"बिना {col} वाले"], key="np_state" + col)
+    ugpg = b.selectbox("UG / PG", ["All", "Under Graduate", "Post Graduate"], key="np_level" + col)
+    pg = df["Degree"].map(is_pg).astype(bool)
+    keep = df if ugpg == "All" else df[pg == (ugpg == "Post Graduate")]
+    sub = c.selectbox("Subject", ["All"] + sorted(set(subject[keep.index]) - {""}), key="np_sub" + col)
+    if sub != "All":
+        keep = keep[subject[keep.index] == sub]
+    if state != "सभी":
+        keep = keep[keep[col] == state] if only_filled else keep[(keep[col].str.strip() != "") == (state == f"{col} वाले")]
+    keep = search(keep, "np_q" + col).sort_values([col, "Student Name"], kind="stable")
+
+    basic = [col, "Application Number", "Student Name", "Father Name", "Subject"] + (["Payment Date"] if only_filled else [])
+    columns = st.multiselect("Columns", list(df.columns), default=basic, key="np_cols" + col) or basic
+    a, b = st.columns(2)
+    with a:
+        with_photo = switch("np_photo" + col, "📷 Photo column चालू है", "📷 Photo column जोड़ें")
+    landscape = b.selectbox("🖨️ पन्ना", ["Portrait (खड़ा)", "Landscape (आड़ा)"], key="np_page" + col).startswith("Land")
+
+    view = keep.assign(Subject=subject[keep.index])[columns]
+    view.insert(0, "S. No.", range(1, len(view) + 1))
+    printed = view.copy()
+    if with_photo:
+        printed.insert(1, "Photo", [p or "" for p in student_photos(keep["Application Number"], 140)])
+    titles = [(college_name(), 22, "#0F2A4A"), ("Scholarship सूची" if only_filled else f"{col} सूची", 17, "#0F2A4A")]
+    titles += [(ugpg, 15, "#0F2A4A")] if ugpg != "All" else []
+    titles += [(f"Subject: {sub}", 15, "#0F2A4A")] if sub != "All" else []
+    titles += [(f"{col} :- {state}", 15, "#0F2A4A")] if only_filled and state != "सभी" else []
+    st.success(f"सूची में {len(view)} students")
+    page = print_page(printed, titles, landscape, 11, "'Mukta', 'Noto Sans Devanagari', sans-serif", 18, college_logo())
+    components.html(page, height=520, scrolling=True)  # ऊपर Print और PDF के button
+    a, b = st.columns(2)
+    a.download_button("📥 Excel", excel(view), "number_list.xlsx", use_container_width=True, key="np_x" + col)
+    b.download_button("📄 Print File (HTML)", page.encode("utf-8"), "number_list.html", use_container_width=True, key="np_h" + col)
+
+
 def page_number(col):
+    number_print(col)
+    st.divider()
+    if switch("issue" + col, f"🔢 {col} जारी करने वाला हिस्सा खुला है", f"🔢 {col} जारी करना हो तो खोलें"):
+        issue_number(col)
+
+
+def issue_number(col):
     df = load()
     blank = df[df[col].str.strip() == ""].sort_values(["Degree", "Branch", "Student Name"])
     st.metric(f"बिना {col} वाले students", len(blank))
@@ -695,7 +777,10 @@ def page_number(col):
 
 
 def page_scholarship():
-    edit_marks(["Scholarship Name", "Payment Date"], "sch")
+    number_print("Scholarship Name", only_filled=True)
+    st.divider()
+    if switch("schedit", "✍️ Scholarship भरने वाला हिस्सा खुला है", "✍️ Scholarship का नाम भरना हो तो खोलें"):
+        edit_marks(["Scholarship Name", "Payment Date"], "sch")
 
 
 def page_promotion():
@@ -861,6 +946,7 @@ def check_page(level):
     st.caption(f"कुल {len(part)} रिकॉर्ड · स्क्रीन पर पहले {min(len(part), 200)} · लाल = गलत, नीला = खाली, हरा = मंज़ूर")
     st.download_button(f"📥 रंगीन Excel ({len(part)})", marked_excel(part[cols], marks), f"{level}_check.xlsx", type="primary")
 
+    list_tools(part[cols])
     wrong = {f"{df.at[i, 'Application Number']} · {df.at[i, 'Student Name']}": df.at[i, "Application Number"] for i in sets["bad"]}
     if wrong:
         chosen = st.multiselect("गलत विषय को सही मानना है तो student चुनें", list(wrong), key="ok" + level)
@@ -984,6 +1070,8 @@ def page_master():
         shutil.copy(MASTER + ".bak", MASTER)
         pending.clear()
         done("पिछला data वापस आ गया।")
+
+    list_tools(edited)
 
     with st.expander("➕ Column जोड़ें, हटाएँ या आगे-पीछे करें"):
         name = st.text_input("नए column का नाम").strip()
@@ -1292,4 +1380,5 @@ buttons([(p, f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, 
 st.subheader(names.get(page, page))
 if "flash" in ss:
     st.success(ss.pop("flash"))
+ss["_list_no"] = 0
 PAGES[page]()
