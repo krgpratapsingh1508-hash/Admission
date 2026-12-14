@@ -1,11 +1,13 @@
 """Admission Portal  |  चलाएँ: streamlit run app.py"""
 import base64
+import contextlib
 import html
 import io
 import json
 import os
 import re
 import shutil
+import sqlite3
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -288,7 +290,7 @@ def file_types():
     return read_json("portal_settings.json").get("file_types", FILE_TYPES)
 
 
-def page_upload():
+def excel_upload():
     st.caption("P1 की तरह: पहले File Type, Year और Session चुनें, फिर फ़ाइल डालें।")
     ps = read_json("portal_settings.json")
     a, b, c = st.columns(3)
@@ -315,6 +317,96 @@ def page_upload():
             total += len(df)
         save(stage, PENDING)
         done(f"{len(files)} फ़ाइल, {total} रिकॉर्ड 'जाँच व Approve' में भेजे गए।")
+
+
+# ---------- Photo Database ----------
+PHOTO_DB = "student_photos.db"
+
+
+def photo_db():
+    con = sqlite3.connect(PHOTO_DB)
+    con.execute("CREATE TABLE IF NOT EXISTS photos (app_no TEXT PRIMARY KEY, image BLOB)")
+    return con
+
+
+def data_uri(source, side):
+    """तस्वीर को छोटा करके table/print के लिए तैयार करें।"""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(source) as image:
+            image = ImageOps.exif_transpose(image).convert("RGB")  # phone की तिरछी photo सीधी
+            image.thumbnail((side, side))
+            buf = io.BytesIO()
+            image.save(buf, "JPEG", quality=75)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return None
+
+
+def student_photos(numbers, side=48):
+    """हर Application Number की photo (database से, वरना photos/ folder से)।"""
+    with contextlib.closing(photo_db()) as con:
+        stored = {n for (n,) in con.execute("SELECT app_no FROM photos")}
+        folder = {os.path.splitext(n)[0]: n for n in os.listdir("photos")} if os.path.isdir("photos") else {}
+        result = []
+        for number in (str(n).strip() for n in numbers):
+            if number in stored:
+                blob = con.execute("SELECT image FROM photos WHERE app_no=?", (number,)).fetchone()[0]
+                result.append(data_uri(io.BytesIO(blob), side))
+            else:
+                result.append(data_uri(os.path.join("photos", folder[number]), side) if number in folder else None)
+    return result
+
+
+def save_photos(files, known):
+    """Images या ZIP से photos save करें। लौटाता है: (save हुईं, छूटे नाम)।"""
+    items = []
+    for f in files:
+        if f.name.lower().endswith(".zip"):
+            with zipfile.ZipFile(f) as z:
+                items += [(os.path.basename(n), z.read(n)) for n in z.namelist() if n.lower().endswith((".jpg", ".jpeg", ".png"))]
+        else:
+            items.append((f.name, f.getvalue()))
+    saved, skipped = 0, []
+    with contextlib.closing(photo_db()) as con, con:
+        for name, raw in items:
+            number = os.path.splitext(name)[0].strip()
+            small = data_uri(io.BytesIO(raw), 400) if number in known else None
+            if not small:
+                skipped.append(name)
+                continue
+            con.execute("INSERT OR REPLACE INTO photos VALUES (?, ?)", (number, base64.b64decode(small.split(",")[1])))
+            saved += 1
+    return saved, skipped
+
+
+def photo_upload():
+    p15_heading("📷 Photo Upload", "हर photo का नाम उस student का <b>Application Number</b> रखें, जैसे <code>226057241.jpg</code>। "
+                "बहुत सारी photo हों तो एक <b>ZIP</b> बनाकर डालें।")
+    if "photo_note" in ss:
+        st.warning(ss.pop("photo_note"))
+    files = st.file_uploader("Photos या ZIP चुनें", type=["jpg", "jpeg", "png", "zip"], accept_multiple_files=True, key="photofiles")
+    if st.button("💾 Photos Database में Save करें", type="primary", disabled=not files, use_container_width=True):
+        known = (set(load()["Application Number"].str.strip()) | set(load(PENDING)["Application Number"].str.strip())) - {""}
+        saved, skipped = save_photos(files, known)
+        if skipped:
+            ss.photo_note = f"{len(skipped)} photo save नहीं हुईं (नाम किसी Application Number से नहीं मिला): " + ", ".join(skipped[:10])
+        done(f"{saved} photo save हो गईं।")
+    with contextlib.closing(photo_db()) as con:
+        rows = con.execute("SELECT app_no, image FROM photos").fetchall()
+    st.info(f"Database में अभी {len(rows)} photo हैं।")
+    if rows:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for number, image in rows:
+                z.writestr(f"{number}.jpg", image)
+        st.download_button("📦 सभी Photo का Backup (ZIP)", buf.getvalue(), "photos_backup.zip")
+
+
+def page_upload():
+    excel_upload()
+    st.divider()
+    photo_upload()
 
 
 def is_pg(degree):
@@ -400,14 +492,19 @@ def print_page(table_df, titles, landscape, size, font, row_height, logo=""):
     """प्रिंट / PDF के लिए पूरा पन्ना: heading हर पेज की table के साथ।"""
     e = lambda v: html.escape(str(v))
     heads = "".join(f"<th>{e(c)}</th>" for c in table_df.columns)
-    rows = "".join("<tr>" + "".join(f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
-                                   for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
+    def cell(c, v):
+        if c == "Photo":  # फ़ोटो न हो तो चिपकाने के लिए खाली box
+            return f"<td class='c'>{f'<img class=photo src={v}>' if v else '<div class=photo></div>'}</td>"
+        return f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
+
+    rows = "".join("<tr>" + "".join(cell(c, v) for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
     top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
     if logo:  # logo बाईं तरफ़, text बीच में
         top = f"<img class='logo' src='{logo}' alt=''><div class='text'>{top}</div><span class='logo'></span>"
     return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
 @page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
 body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.photo{{width:55px;height:65px;object-fit:cover;display:inline-block}}div.photo{{border:1px dashed #999}}
 .logo{{width:85px;height:85px;object-fit:contain;flex:none}}.text{{flex:1}}
 .head{{display:flex;align-items:center;gap:12px;justify-content:center;border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
 @page{{@bottom-center{{content:"Page No. " counter(page) " / " counter(pages);font-size:10px;font-family:Arial,sans-serif}}}}
@@ -526,10 +623,16 @@ def page_list():
     view = keep.assign(Subject=subject[keep.index])[columns].rename(columns=labels)
     view.insert(0, "S. No.", range(1, len(view) + 1))
     st.success(f"सूची में {len(view)} students")
+    with_photo = switch("photo", "📷 Photo column चालू है", "📷 Photo column जोड़ें")
+    if with_photo:
+        st.caption("Photo डालने के लिए: Excel Upload → 📷 Photo Upload")
     logo = college_logo()
     if not logo:
         st.warning("Header में college logo के लिए GitHub में 'college logo.jpg' फ़ाइल app.py के साथ रखें।")
-    page = print_page(view, titles, landscape, int(size), font, int(row_height), logo)
+    printed = view.copy()
+    if with_photo:
+        printed.insert(1, "Photo", [p or "" for p in student_photos(df.loc[keep.index, "Application Number"], 140)])
+    page = print_page(printed, titles, landscape, int(size), font, int(row_height), logo)
     components.html(page, height=560, scrolling=True)
     a, b = st.columns(2)
     a.download_button("📥 Excel", excel(view), "admission_list.xlsx", use_container_width=True)
@@ -754,13 +857,13 @@ def write_json(path, **changes):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def thumbnail(path):
+def thumbnail(path, side=48):
     """छोटी तस्वीर, ताकि हज़ारों rows में भी table हल्की रहे।"""
     try:
         from PIL import Image
         with Image.open(path) as image:
             image = image.convert("RGB")
-            image.thumbnail((48, 48))
+            image.thumbnail((side, side))
             buf = io.BytesIO()
             image.save(buf, "JPEG", quality=70)
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -773,8 +876,7 @@ def photos(numbers):
     images = [p for p in sorted(os.listdir(".")) if p.lower().endswith((".png", ".jpg", ".jpeg"))]
     logo = next((p for p in images if "college" in p.lower()), next((p for p in images if "pratap" in p.lower()), ""))
     default = thumbnail(logo) if logo else None
-    have = {os.path.splitext(n)[0]: n for n in os.listdir("photos")} if os.path.isdir("photos") else {}
-    return [thumbnail(os.path.join("photos", have[n])) if n in have else default for n in numbers]
+    return [picture or default for picture in student_photos(numbers)]
 
 
 def page_master():
