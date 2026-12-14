@@ -582,10 +582,12 @@ def page_list():
         keep = keep[subject[scope] == sub]
     a, b = st.columns(2)
     col = a.selectbox("4. किसी और Column से Filter", ["None"] + list(df.columns))
+    extra = ""  # print header की लाइन 5
     if col != "None":
         value = b.selectbox(f"5. '{col}' का मान", ["All"] + sorted(set(keep[col]) - {""}))
         if value != "All":
             keep = keep[keep[col] == value]
+            extra = f"{col} :- {value}"
     if switch("paydate", "📆 Payment Date से Filter चालू", "📆 Payment Date से Filter करें"):
         a, b = st.columns(2)
         start, end = a.date_input("कब से"), b.date_input("कब तक")
@@ -599,18 +601,19 @@ def page_list():
         saved = ps.get("header_lines", {})
         lines = [("1", "लाइन 1 (College का नाम)", college, 22), ("2", "लाइन 2", "प्रवेश सूची", 17),
                  ("ugpg", "लाइन 3 (चुना हुआ UG / PG)", ugpg, 15), ("subject", "लाइन 4 (चुना हुआ Subject)", f"Subject: {sub}", 15),
+                 ("extra", "लाइन 5 (दूसरे Column का Filter)", extra, 15),
                  ("3", "अगली line", "", 14), ("4", "आख़िरी line", "", 13)]
         store = {}
         for key, label, default, default_size in lines:
-            if (key == "ugpg" and ugpg == "All") or (key == "subject" and sub == "All"):
+            if (key == "ugpg" and ugpg == "All") or (key == "subject" and sub == "All") or (key == "extra" and not extra):
                 continue
             old = saved.get(key if key != "ugpg" else "ugpg" + ugpg, [default, default_size, "#0F2A4A"])
             a, b, c = st.columns([6, 2, 1])
             if key == "1" and (old[0] in ("", "College Name", "Admission Portal") or "Database" in old[0]):
                 old = [college, *old[1:]]
-            if key in ("subject", "ugpg"):  # list से चुना UG/PG और Subject अपने आप आए
+            if key in ("subject", "ugpg", "extra"):  # list से चुना UG/PG और Subject अपने आप आए
                 old = [default, *old[1:]]
-            text = a.text_input(label, old[0], key=f"ph{key}{ugpg if key == 'ugpg' else sub if key == 'subject' else ''}")
+            text = a.text_input(label, old[0], key=f"ph{key}{ugpg if key == 'ugpg' else sub if key == 'subject' else extra if key == 'extra' else ''}")
             size_ = b.number_input("Size", 8, 40, int(old[1]), key="phs" + key)
             colour = c.color_picker("रंग", old[2], key="phc" + key)
             store[key if key != "ugpg" else "ugpg" + ugpg] = [text, int(size_), colour]
