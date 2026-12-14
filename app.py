@@ -598,7 +598,7 @@ def page_list():
         college = college_name()
         saved = ps.get("header_lines", {})
         lines = [("1", "लाइन 1 (College का नाम)", college, 22), ("2", "लाइन 2", "प्रवेश सूची", 17),
-                 ("subject", "लाइन 3 (चुना हुआ Subject)", f"Subject: {sub}", 15), ("ugpg", "UG / PG वाली line", ugpg, 15),
+                 ("ugpg", "लाइन 3 (चुना हुआ UG / PG)", ugpg, 15), ("subject", "लाइन 4 (चुना हुआ Subject)", f"Subject: {sub}", 15),
                  ("3", "अगली line", "", 14), ("4", "आख़िरी line", "", 13)]
         store = {}
         for key, label, default, default_size in lines:
@@ -608,7 +608,7 @@ def page_list():
             a, b, c = st.columns([6, 2, 1])
             if key == "1" and (old[0] in ("", "College Name", "Admission Portal") or "Database" in old[0]):
                 old = [college, *old[1:]]
-            if key == "subject":  # list से चुना subject अपने आप आए
+            if key in ("subject", "ugpg"):  # list से चुना UG/PG और Subject अपने आप आए
                 old = [default, *old[1:]]
             text = a.text_input(label, old[0], key=f"ph{key}{ugpg if key == 'ugpg' else sub if key == 'subject' else ''}")
             size_ = b.number_input("Size", 8, 40, int(old[1]), key="phs" + key)
