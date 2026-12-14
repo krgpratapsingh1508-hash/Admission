@@ -12,6 +12,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import pandas as pd
+import html as _html_mod
+import math
+import re as _re_deg
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -799,92 +802,1006 @@ def page_promotion():
 
 
 # ---------- CCE (पुराने P7 के काम) ----------
-ONES = ("ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN "
-        "SEVENTEEN EIGHTEEN NINETEEN").split()
-TENS = "TWENTY THIRTY FORTY FIFTY SIXTY SEVENTY EIGHTY NINETY".split()
+# ---------- पुराने P7 की Foil Sheets (code जस का तस) ----------
+PRINT_FONT_FAMILIES = {
+    "Arial (Default)": "Arial, sans-serif",
+    "Times New Roman": "Times New Roman, Times, serif",
+    "Calibri": "Calibri, Arial, sans-serif",
+    "Verdana": "Verdana, Geneva, sans-serif",
+    "Tahoma": "Tahoma, Geneva, sans-serif",
+    "Mangal (हिंदी)": "Mangal, Noto Sans Devanagari, Nirmala UI, Arial, sans-serif",
+    "Courier New": "Courier New, monospace",
+}
 
 
-def in_words(mark):
-    mark = str(mark).strip()
-    if not mark.isdigit() or int(mark) > 99:
-        return mark.upper()
-    n = int(mark)
-    word = ONES[n] if n < 20 else TENS[n // 10 - 2] + (f" {ONES[n % 10]}" if n % 10 else "")
-    return word + " ONLY"
+def p7_foil(master):
+    live = master.copy()
+    if True:
+        if True:
+            if True:
+                p7_authorized_db = live
+                # आपके द्वारा मांगे गए सटीक 22 कॉलम का फ़्रेमवर्क
+                cce_requested_cols = [
+                    "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number", 
+                    "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", 
+                    "Student Name", "Father Name", "Mother Name", "Date of Birth", "Category", "Subject",
+                    "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
+                    "Duration", "Mobile Number", "Email ID", "Address", "Current Year", "Status",
+                    "CCE Marks Obtained", "CCE Attendance Status"
+                ]
 
+                # स्पेलिंग्स और विसंगतियों को ठीक करने के लिए ट्रांसलेशन मैप
+                column_mapping_fixes = {
+                    "Unique Id": "Unique ID", "Student Abc Id": "Unique ID", "Unique ID": "Unique ID",
+                    "Date Of Birth": "Date of Birth", "Date of Birth": "Date of Birth",
+                    "Duretion": "Duration", "Duration": "Duration",
+                    "Email Id": "Email ID", "Email ID": "Email ID", 
+                    "Year": "Current Year", "Current Year": "Current Year",
+                    "Application Number": "Admission Application Number", "Admission Application Number": "Admission Application Number",
+                    "Enrollment No": "Enrollment No.", "Enrollment No.": "Enrollment No."
+                }
+                
+                filtered_cce = p7_authorized_db.copy()
+                filtered_cce = filtered_cce.rename(columns=column_mapping_fixes)
 
-def foil_html(pages, landscape, scale):
-    body = "".join(f"<div class='page'>{p}<div class='no'>Page {n} of {len(pages)}</div></div>" for n, p in enumerate(pages, 1))
-    return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
-@page{{size:A4 {'landscape' if landscape else 'portrait'};margin:8mm}}
-body{{font-family:'Times New Roman','Noto Serif Devanagari',serif;margin:0;color:#000;font-size:{12 * scale / 100:.1f}px}}
-.page{{page-break-after:always;padding-bottom:6px}}.page:last-child{{page-break-after:auto}}
-h2,h3,p{{text-align:center;margin:2px 0}}h2{{font-size:1.45em}}h3{{font-size:1.15em}}
-table{{width:100%;border-collapse:collapse;margin-top:6px}}th,td{{border:1px solid #000;padding:3px 4px;height:17px}}
-td.c{{text-align:center}}.two{{display:flex;gap:10px}}.two>div{{flex:1;min-width:0}}
-.sign{{display:flex;justify-content:space-between;margin-top:34px;font-weight:700}}.no{{text-align:right;font-size:.8em;margin-top:4px}}
-.noprint button{{width:100%;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#0F2A4A;color:#fff;margin-bottom:10px}}
-@media print{{.noprint{{display:none}}}}
-</style></head><body><div class='noprint'><button onclick='printList()'>🖨️ Print / PDF Save करें</button></div>
-<script>
-function printList() {{
-  try {{
-    var parent = window.parent.document, frame = parent.createElement('iframe');
-    frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
-    parent.body.appendChild(frame);
-    var doc = frame.contentWindow.document;
-    doc.open(); doc.write('<!DOCTYPE html>' + document.documentElement.outerHTML); doc.close();
-    setTimeout(function () {{ frame.contentWindow.focus(); frame.contentWindow.print(); }}, 400);
-    setTimeout(function () {{ parent.body.removeChild(frame); }}, 60000);
-  }} catch (error) {{ window.focus(); window.print(); }}
-}}
-</script>{body}</body></html>"""
+                if "Application Number" in filtered_cce.columns and "Admission Application Number" not in filtered_cce.columns:
+                    filtered_cce["Admission Application Number"] = filtered_cce["Application Number"]
+                if "Year" in filtered_cce.columns and "Current Year" not in filtered_cce.columns:
+                    filtered_cce["Current Year"] = filtered_cce["Year"]
 
+                for col in cce_requested_cols:
+                    if col not in filtered_cce.columns: 
+                        filtered_cce[col] = ""
+                
+                # केवल वही 22 कॉलम छाँटें
+                render_df = filtered_cce[cce_requested_cols].copy()
+                render_df = render_df.loc[:, ~render_df.columns.duplicated()].copy()
 
-def foil_table(heads, rows):
-    e = html.escape
-    return ("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in heads) + "</tr></thead><tbody>"
-            + "".join("<tr>" + "".join(f"<td class='{'' if len(str(v)) > 12 else 'c'}'>{e(str(v))}</td>" for v in r) + "</tr>" for r in rows)
-            + "</tbody></table>")
+                # 🎓 render_df me "Degree" column nahi hota, isliye Format 4 ke Degree filter ke liye alag se bacha ke rakho
+                _fc_unique = filtered_cce.loc[:, ~filtered_cce.columns.duplicated()]
+                if "Degree" in _fc_unique.columns:
+                    p7_degree_series = _fc_unique["Degree"].reindex(render_df.index)
+                else:
+                    p7_degree_series = pd.Series("", index=render_df.index)
+                
+                # डिस्प्ले रीनेम मैप
+                display_rename_map = {
+                    "Unique ID": "Unique Id",
+                    "Email ID": "Email Id",
+                    "Duration": "Duretion",
+                    "Current Year": "Year"
+                }
+                render_df = render_df.rename(columns=display_rename_map)
+                
+                if "S. No." in render_df.columns: 
+                    render_df = render_df.drop(columns=["S. No."])
+                render_df.insert(0, "S. No.", range(1, len(render_df) + 1))
+                
 
+                st.markdown('<div class="print-hide">', unsafe_allow_html=True)
+                st.subheader("📄 2. Generate University Official Blank Foil Sheets")
+                
+                foil_format_type = st.selectbox(
+                    "📄 Select Foil Format Type:",
+                    options=[
+                        "University Official Blank Foil Sheets (Side-by-Side)",
+                        "CCE Mark Entry (Detailed Marks View)",
+                        "CCE List (Internal Evaluation - Multi Paper)",
+                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)"
+                    ],
+                    key="p7_foil_format_type_selector"
+                )
+                p7_is_sig_format = (foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)")
 
-def foil_pages(kind, students, info, papers, parts, part_max, with_admission):
-    """students: dict की list; हर page का HTML लौटाता है।"""
-    head = "".join(f"<{t}>{html.escape(x)}</{t}>" for t, x in info if x)
-    sign = "<div class='sign'><span>Internal Examiner</span><span>Head of Department</span><span>Principal</span></div>"
-    size = 35 if kind == 0 else 25
-    step = size * 2 if kind == 0 else size
-    pages = []
-    for start in range(0, len(students), step):
-        chunk = students[start:start + step]
-        if kind == 0:  # University blank foil, दो हिस्से
-            halves = []
-            for side in (0, 1):
-                rows = [[start + side * size + i + 1, chunk[side * size + i]["roll"] if side * size + i < len(chunk) else "", "", ""]
-                        for i in range(size)]
-                halves.append("<div>" + foil_table(["S.No.", "Roll No.", "Marks (Figures)", "Marks (Words)"], rows) + "</div>")
-            pages.append(head + f"<div class='two'>{''.join(halves)}</div>" + sign)
-        elif kind == 1:  # अंक सहित
-            rows = [[start + i + 1, s["roll"], s["name"], s["father"], s["marks"], s["words"]] for i, s in enumerate(chunk)]
-            pages.append(head + foil_table(["S.No.", "Roll No.", "Student Name", "Father Name", "Marks", "In Words"], rows) + sign)
-        elif kind == 2:  # कई paper
-            rows = [[start + i + 1, s["roll"], s["name"]] + [""] * (papers + 1) for i, s in enumerate(chunk)]
-            pages.append(head + foil_table(["S.No.", "Roll No.", "Student Name"] + [f"Paper {p}" for p in range(1, papers + 1)] + ["Total"], rows) + sign)
-        else:  # CCE-1..N: अंक वाला और हस्ताक्षर वाला पन्ना
-            first = ["S.No."] + (["Admission No."] if with_admission else []) + ["Roll No.", "Student Name"]
-            for title, extra in (("MARKS", [f"TOTAL ({parts * part_max})"]), ("SIGNATURE", [])):
-                cols = [f"CCE-{k}" + (f" ({part_max})" if title == "MARKS" else "") for k in range(1, parts + 1)] + extra
-                rows = [[start + i + 1] + ([s["admission"]] if with_admission else []) + [s["roll"], s["name"]] + [""] * len(cols)
-                        for i, s in enumerate(chunk)]
-                pages.append(head + f"<h3>{title}</h3>" + foil_table(first + cols, rows) + sign)
-    return pages
+                # 🔠 Font Resize — sabhi 4 print formats ke table/data text par lagu hota hai
+                p7_font_scale = st.number_input(
+                    "🔠 Print Font Size (%) — 100% = default size:",
+                    min_value=60, max_value=160, value=int(st.session_state.get("p7_print_font_scale", 100)),
+                    step=5, key="p7_print_font_scale"
+                )
+                _p7fs = lambda px: round(px * p7_font_scale / 100.0, 1)
+                p7_font_choice = st.selectbox("🔤 Table Text Font Family:", list(PRINT_FONT_FAMILIES.keys()), key="p7_print_font_family")
+                p7_ff = PRINT_FONT_FAMILIES[p7_font_choice]
+
+                # 🆕 Format 4: sab se pehle Degree puchho (Class Line me aayega)
+                p7_sig_class_line = ""
+                p7_sig_paper_line = ""
+                if p7_is_sig_format:
+                    p7_sig_degree_choice = st.selectbox(
+                        "🎓 Degree चुनें (Class Line में आएगा):",
+                        options=["B. SC.", "B. A.", "B. COM.", "M. SC.", "M. A.", "M. COM.", "BBA", "BCA", "Other (खुद लिखें)"],
+                        key="p7_sig_degree_choice"
+                    )
+                    if p7_sig_degree_choice.startswith("Other"):
+                        p7_sig_class_line = st.text_input("✍️ Degree खुद लिखें:", key="p7_sig_degree_custom").strip()
+                    else:
+                        p7_sig_class_line = p7_sig_degree_choice
+
+                # 🎓 Degree ke hisab se list chhantne ke helper (Format 4)
+                import re as _re_deg
+                def _p7_degree_key(raw):
+                    n = _re_deg.sub(r"[^a-z]", "", str(raw).lower())
+                    if not n or n == "nan":
+                        return ""
+                    long_names = [
+                        ("bachelorofscience", "bsc"), ("bachelorofarts", "ba"), ("bachelorofcommerce", "bcom"),
+                        ("bachelorofbusiness", "bba"), ("bachelorofcomputer", "bca"),
+                        ("masterofscience", "msc"), ("masterofarts", "ma"), ("masterofcommerce", "mcom"),
+                    ]
+                    for _full, _k in long_names:
+                        if n.startswith(_full):
+                            return _k
+                    for _k in ("bsc", "bcom", "bba", "bca", "msc", "mcom", "ba", "ma"):
+                        if n.startswith(_k):
+                            return _k
+                    return ""
+
+                def _p7_deg_keys(df_in):
+                    # Degree column se key nikalo; khali/na-pehchani ho to Subject column ("M.Sc. (Chemistry)") se
+                    src = p7_degree_series.reindex(df_in.index).fillna("").astype(str)
+                    keys = src.map(_p7_degree_key)
+                    if "Subject" in df_in.columns:
+                        _sk = df_in["Subject"].fillna("").astype(str).map(_p7_degree_key)
+                        keys = keys.where(keys != "", _sk)
+                    return keys
+
+                def _p7_apply_degree(df_in, key):
+                    if not key:
+                        return df_in
+                    _keys = _p7_deg_keys(df_in)
+                    if not (_keys != "").any():
+                        return df_in   # data me Degree pehchana nahi gaya => filter nahi lagega
+                    return df_in[_keys == key]
+
+                p7_deg_key = _p7_degree_key(p7_sig_class_line) if p7_is_sig_format else ""
+                p7_deg_df = _p7_apply_degree(render_df, p7_deg_key) if p7_is_sig_format else render_df
+                if p7_is_sig_format and p7_deg_key:
+                    if (_p7_deg_keys(render_df) != "").any():
+                        st.caption(f"🎓 {p7_sig_class_line} के कुल {len(p7_deg_df)} students मिले (बाकी degrees की list नहीं आएगी)")
+                    else:
+                        st.warning("⚠️ Data में Degree पहचानी नहीं गई, इसलिए Degree filter नहीं लग पाया — सभी degrees के students दिखेंगे।")
+
+                # 🟢 P7: Subject Filter se pehle "Column Scroll List" — user pehle yeh chunega
+                # ki kis column (Subject / Branch / Minor Subjects / MDC Subjects /
+                # Vocational Subjects / PW/Ap/CE Subjects) ke aadhar par filter karna hai,
+                # us column ke unique values ki list neeche dropdown me aa jaayegi.
+                p7_filter_column_options = [
+                    "Subject", "Branch", "Minor Subjects", "Vocational Subjects",
+                    "MDC Subjects", "PW/Ap/CE Subjects"
+                ]
+                # UG degree (B.A./B.Sc./B.Com./BBA/BCA) => Branch/Minor/MDC/Vocational/PW-Ap-CE ; PG degree (M.A./M.Sc./M.Com.) => sirf Subject
+                if p7_is_sig_format and p7_deg_key in ("ba", "bsc", "bcom", "bba", "bca"):
+                    p7_filter_column_options = [c for c in p7_filter_column_options if c != "Subject"]
+                elif p7_is_sig_format and p7_deg_key in ("ma", "msc", "mcom"):
+                    p7_filter_column_options = ["Subject"]
+                p7_available_filter_columns = [c for c in p7_filter_column_options if c in render_df.columns]
+                if not p7_available_filter_columns:
+                    p7_available_filter_columns = ["Subject"]
+
+                selected_filter_column = st.selectbox(
+                    "🗂️ Select Column to Filter By (Subject / Branch / Minor / MDC / Vocational / PW-Ap-CE):",
+                    options=p7_available_filter_columns,
+                    format_func=lambda c: "Branch (Major)" if c == "Branch" else c,
+                    key="p7_foil_filter_column_select"
+                )
+
+                col_p7_1, col_p7_2 = st.columns(2)
+                with col_p7_1:
+                    if selected_filter_column in p7_deg_df.columns:
+                        unique_subjects = sorted(list(set(p7_deg_df[selected_filter_column].dropna().astype(str).str.strip())))
+                    else:
+                        unique_subjects = []
+                    selected_subject = st.selectbox(f"📚 Select {'Branch (Major)' if selected_filter_column == 'Branch' else selected_filter_column} Filter:", options=["All Subjects"] + [s for s in unique_subjects if s != ""], key="p7_foil_subject_filter")
+                with col_p7_2:
+                    custom_year_options = [
+                        "All Years", "1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", 
+                        "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
+                        "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"
+                    ]
+                    chosen_option = st.selectbox("📅 Select Semester / Year Scope:", options=custom_year_options, key="p7_foil_year_filter")
+                    
+                # 🆕 Format 4: Paper Line — chune hue Column ke hisab se scroll list (Major - I, II, III / Minor - I, II ...)
+                if p7_is_sig_format:
+                    # ✏️ yahan list badal sakte hain: {column: (prefix, [paper numbers])}
+                    p7_paper_kind_map = {
+                        "Branch": ("MAJOR", ["I", "II", "III"]),
+                        "Minor Subjects": ("MINOR", ["I", "II"]),
+                        "MDC Subjects": ("MDC", []),
+                        "Vocational Subjects": ("VOCATIONAL", []),
+                        "PW/Ap/CE Subjects": ("PW/Ap/CE Subjects", []),
+                    }
+                    _kind, _nums = p7_paper_kind_map.get(selected_filter_column, ("", []))
+                    _auto_opt = "Auto (बिना Paper No.)"
+                    _custom_opt = "Custom (खुद लिखें)"
+                    if _nums:
+                        _paper_opts = [_auto_opt] + [f"{_kind} - {n}" for n in _nums] + [_custom_opt]
+                    elif _kind:
+                        _paper_opts = [_kind, _custom_opt]  # bina number wali list (MDC / VOCATIONAL / PW/Ap/CE Subjects)
+                    else:
+                        _paper_opts = [_auto_opt, _custom_opt]
+                    _paper_pick = st.selectbox(
+                        "📘 Paper Line चुनें:",
+                        options=_paper_opts,
+                        key=f"p7_sig_paper_sel_{selected_filter_column}"
+                    )
+                    if _paper_pick == _custom_opt:
+                        p7_sig_paper_line = st.text_input(
+                            "✍️ Paper Line खुद लिखें (जैसे: MAJOR - III ( CHEMISTRY )):",
+                            key="p7_sig_paper_line"
+                        ).strip()
+                    elif _paper_pick == _auto_opt:
+                        p7_sig_paper_line = ""
+                    else:
+                        _sub_part = "" if selected_subject == "All Subjects" else f" ( {selected_subject.upper()} )"
+                        p7_sig_paper_line = f"{_paper_pick}{_sub_part}"
+
+                max_marks = "20"
+
+                if st.button("🔄 Generate Foil Sheet Now", type="primary", use_container_width=True, key="p7_foil_generate_btn"):
+                    st.session_state.cce_foil_generated = True
+                st.markdown('</div>', unsafe_allow_html=True)
+                        
+                if st.session_state.get("cce_foil_generated", False):
+                    foil_data_df = render_df.copy()
+                    if p7_is_sig_format:
+                        foil_data_df = _p7_apply_degree(foil_data_df, p7_deg_key).copy()
+                    
+                    # 📚 सेमेस्टर-टू-ईयर लाइव मैपिंग इंजन
+                    sem_to_year_map = {
+                        "1st Sem.": "1st Year", "2nd Sem.": "1st Year",
+                        "3rd Sem.": "2nd Year", "4th Sem.": "2nd Year",
+                        "5th Sem.": "3rd Year", "6th Sem.": "3rd Year",
+                        "7th Sem.": "4th Year", "8th Sem.": "4th Year",
+                        "9th Sem.": "5th Year", "10th Sem.": "5th Year",
+                        "11th Sem.": "6th Year", "12th Sem.": "6th Year"
+                    }
+                    target_db_year = sem_to_year_map.get(chosen_option, chosen_option)
+                    
+                    # 1. पहले चुने गए Column (Subject / Branch / Minor / MDC / Vocational / PW-Ap-CE) के आधार पर फ़िल्टर करें
+                    if selected_subject != "All Subjects" and selected_filter_column in foil_data_df.columns:
+                        foil_data_df = foil_data_df[foil_data_df[selected_filter_column].astype(str).str.strip() == selected_subject]
+                    
+                    # 🟢 2. Semester / Year Scope के आधार पर फ़िल्टर करें
+                    # 🟢 Fix: पहले यहाँ "Year == साल" के साथ "Status == 'Regular Student'" (exact match)
+                    # की भी जरूरत पड़ती थी, और EX-STUDENT वाली condition कभी सही मैच ही नहीं करती थी
+                    # (EX-STUDENT का Year हमेशा सीधा "EX-STUDENT" सेट होता है, "2nd Year" जैसा नहीं) —
+                    # यही वजह थी कि P10 जैसा ही यह Semester/Year Scope सिस्टम भी काम नहीं कर रहा था।
+                    # अब सीधा सिर्फ "Year" कॉलम से मैच किया जाता है।
+                    if chosen_option != "All Years":
+                        foil_data_df = foil_data_df[
+                            foil_data_df["Year"].astype(str).str.strip().str.upper() ==
+                            str(target_db_year).strip().upper()
+                        ]
+                    
+                    # 🆕 Asli Roll No. pehle hi bacha lo (Signature Format me khali roll khali hi dikhega)
+                    if "Roll No." in foil_data_df.columns:
+                        foil_data_df["_orig_roll"] = foil_data_df["Roll No."].fillna("").astype(str).str.strip().replace({"nan": "", "None": ""})
+                    else:
+                        foil_data_df["_orig_roll"] = ""
+
+                    # 🟢 3. रोल नंबर खाली होने पर स्टूडेंट नेम रिप्लेसमेंट नियम (ONLY FOR 1st YEAR FILTER)
+                    if not foil_data_df.empty and "Roll No." in foil_data_df.columns:
+                        def apply_roll_name_rule(row):
+                            roll_val = str(row.get("Roll No.", "")).strip()
+                            is_in_first_year_scope = (target_db_year == "1st Year")
+                            
+                            if is_in_first_year_scope and (roll_val == "" or roll_val.lower() == "nan"):
+                                return str(row.get("Student Name", "")).strip().upper()
+                            return roll_val
+
+                        foil_data_df["Roll No."] = foil_data_df.apply(apply_roll_name_rule, axis=1)
+
+                    # 🔢 4. शॉर्टिंग इंजन: नाम और रोल नंबर दोनों को वर्णानुक्रम/बढ़ते क्रम में व्यवस्थित रखना
+                    if not foil_data_df.empty and "Roll No." in foil_data_df.columns:
+                        foil_data_df["_sort_key"] = pd.to_numeric(foil_data_df["Roll No."], errors='coerce')
+                        foil_data_df = foil_data_df.sort_values(
+                            by=["_sort_key", "Roll No."], 
+                            ascending=[True, True]
+                        ).drop(columns=["_sort_key"]).reset_index(drop=True)
+                        
+                    records_list = foil_data_df.to_dict(orient="records")
+
+                    if len(records_list) == 0:
+                        st.warning(f"🔍 चयनित {selected_filter_column} और '{chosen_option}' ({target_db_year}) के आधार पर कोई डेटा नहीं मिला।")
+                    else:
+                        def num_to_words(m_str):
+                            m_str = str(m_str).strip()
+                            if not m_str or m_str.lower() == "nan": return ""
+                            words_dict = {
+                                "0": "ZERO", "1": "ONE", "2": "TWO", "3": "THREE", "4": "FOUR", "5": "FIVE",
+                                "6": "SIX", "7": "SEVEN", "8": "EIGHT", "9": "NINE", "10": "TEN",
+                                "11": "ELEVEN", "12": "TWELVE", "13": "THIRTEEN", "14": "FOURTEEN", "15": "FIFTEEN",
+                                "16": "SIXTEEN", "17": "SEVENTEEN", "18": "EIGHTEEN", "19": "NINETEEN", "20": "TWENTY"
+                            }
+                            return words_dict.get(m_str, m_str) + " ONLY"
+
+                        # --- फ़ॉर्मेट 1: Standard Side-By-Side Blank Foil (Vertical Half-Split Pagination) ---
+                        if foil_format_type == "University Official Blank Foil Sheets (Side-by-Side)":
+                            
+                            chunk_size = 35 # प्रति फॉयल ब्लॉक की सटीक रोल नंबर सीमा
+                            total_students = len(records_list)
+                            
+                            # 🟢 चेक करें कि क्या लिस्ट में वास्तव में किसी छात्र का नाम रोल नंबर वाले कॉलम में आया है
+                            # यदि कोई रोल नंबर खाली था और उसकी जगह टेक्स्ट (नाम) आया है, तो यह True हो जाएगा
+                            has_names_in_roll_col = any(not str(row.get("Roll No.", "")).strip().isdigit() for row in records_list if str(row.get("Roll No.", "")).strip() != "")
+                            
+                            # 🟢 यदि नाम आया है तभी हेडर "Roll No./ Student Name" होगा, अन्यथा केवल "Roll No." रहेगा
+                            column_header_text = "Roll No./ Student Name" if has_names_in_roll_col else "Roll No."
+                            
+                            # 🎯 ड्रॉपडाउन विकल्प के टेक्स्ट को कस्टमाइज़ करने का आंतरिक इंजन
+                            def format_scope_label(raw_opt):
+                                raw_str = str(raw_opt).strip().lower()
+                                if "sem" in raw_str:
+                                    num_part = raw_str.split("sem")[0].strip()
+                                    return f"{num_part} Sem."
+                                elif "year" in raw_str:
+                                    num_part = raw_str.split("year")[0].strip()
+                                    return f"{num_part} Year"
+                                return raw_opt
+
+                            formatted_scope = format_scope_label(chosen_option)
+                            
+                            # 🔄 कुल छात्रों की संख्या के आधार पर आवश्यक कुल पेजों की गणना (Vertical Split Logic)
+                            import math
+                            total_pages_needed = math.ceil(total_students / (chunk_size * 2))
+                            if total_pages_needed == 0:
+                                total_pages_needed = 1
+                                
+                            half_total_capacity = total_pages_needed * chunk_size
+                            left_side_students = records_list[0:half_total_capacity]
+                            right_side_students = records_list[half_total_capacity:]
+                            
+                            pages_html = ""
+                            
+                            # प्रत्येक लूप एक पूरा A4 पेज (बायां + दायां ब्लॉक) जनरेट करेगा
+                            for p_num in range(total_pages_needed):
+                                
+                                # ⬅️ वर्तमान पेज का बायां हिस्सा (Left Side Vertical Slice)
+                                l_start = p_num * chunk_size
+                                l_end = l_start + chunk_size
+                                current_left_chunk = left_side_students[l_start:l_end]
+                                
+                                # ➡️ वर्तमान पेज का दायां हिस्सा (Right Side Vertical Slice)
+                                r_start = p_num * chunk_size
+                                r_end = r_start + chunk_size
+                                current_right_chunk = right_side_students[r_start:r_end]
+                                
+                                # 🛠️ फंक्शन: सिंगल ब्लॉक (लेफ्ट या राइट) की टेबल रो रेंडर करना
+                                def generate_vertical_rows(absolute_start_idx, data_subset):
+                                    html_rows = ""
+                                    for i in range(chunk_size):
+                                        if i < len(data_subset):
+                                            row = data_subset[i]
+                                            roll_no = str(row.get("Roll No.", "")).strip()
+                                            s_no = absolute_start_idx + i + 1
+                                        else:
+                                            # खाली रो ताकि टेबल का ढांचा (Height) छोटा-बड़ा न हो
+                                            roll_no = "&nbsp;"
+                                            s_no = absolute_start_idx + i + 1
+                                            
+                                        # 🟢 डायनेमिक स्टाइलिंग इंजन: 
+                                        # यदि शुद्ध नंबर (Roll No) है, तो Center align रहेगा।
+                                        # यदि रोल नंबर गायब है और नाम आया है, तो Left align हो जाएगा।
+                                        is_numeric_roll = roll_no.isdigit() or roll_no == "&nbsp;"
+                                        
+                                        if is_numeric_roll:
+                                            td_style = f"font-family: {p7_ff}; font-size: {_p7fs(11)}px; text-align: center; letter-spacing: 0.5px; padding: 4px 2px;"
+                                        else:
+                                            td_style = f"font-family: {p7_ff}; font-size: {_p7fs(10)}px; text-align: left !important; padding: 4px 2px 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; letter-spacing: 0px;"
+                                            
+                                        html_rows += f"""
+                                        <tr>
+                                            <td style='border: 1px solid #000; padding: 4px; font-weight: bold; text-align: center;'>{s_no}</td>
+                                            <td style='border: 1px solid #000; {td_style}'>{roll_no}</td>
+                                            <td style='border: 1px solid #000; padding: 4px;'>&nbsp;</td>
+                                            <td style='border: 1px solid #000; padding: 4px;'>&nbsp;</td>
+                                        </tr>
+                                        """
+                                    return html_rows
+
+                                # 📄 सिंगल A4 पेज टेम्पलेट विथ कस्टमाइज्ड वर्टिकल अलाइनमेंट रूल्स
+                                pages_html += f"""
+                                <div class='a4-page-wrapper' style='page-break-after: always; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; gap: 2%; margin-bottom: 30px; background: #fff;'>
+                                    
+                                    <!-- ⬅️ लेफ्ट फॉयल ब्लॉक -->
+                                    <div class='foil-block' style='width: 49%; border: 1px solid #000; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column;'>
+                                        <div class='top-meta' style='display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; font-weight: bold; margin-bottom: 5px; width: 100%; text-align: right;'>
+                                            <div style='margin-bottom: 2px;'>Paper Code...................</div>
+                                            <div>Bundle No.....................</div>
+                                        </div>
+                                        <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                        </div>
+                                        <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
+                                            <span>Examination :- CCE</span>
+                                            <span>{selected_subject.upper()} {formatted_scope}</span>
+                                        </div>
+                                        <div class='info-row' style='font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px; display: flex; justify-content: space-between;'>
+                                            <span>Subject: ..........................</span>
+                                            <span>Paper: ............................</span>                                            
+                                        </div>
+                                        <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
+                                            <span>Maximum Marks: ........................</span>
+                                            <span>Min Pass Marks: ............</span>
+                                        </div>
+                                        <div class='foil-label' style='text-align: center; font-weight: bold; font-size: 12px; margin-bottom: 5px; letter-spacing: 2px;'>FOIL</div>
+                                        <table style='width: 100%; border-collapse: collapse; font-family: {p7_ff}; font-size: {_p7fs(10)}px; margin-bottom: 8px;'>
+                                            <thead>
+                                                <tr>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; font-weight: bold; padding: 2px;'>1</th>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; font-weight: bold; padding: 2px;'>2</th>
+                                                </tr>
+                                                <tr>
+                                                    <th rowspan='2' style='border: 1px solid #000; text-align: center; width: 15%; padding: 2px;'>Code No.</th>
+                                                    <th rowspan='2' style='border: 1px solid #000; text-align: center; width: 35%; padding: 2px;'>{column_header_text}</th>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; padding: 2px;'>Marks Obtained</th>
+                                                </tr>
+                                                <tr>
+                                                    <th style='border: 1px solid #000; text-align: center; width: 20%; padding: 2px;'>In Fig</th>
+                                                    <th style='border: 1px solid #000; text-align: center; width: 30%; padding: 2px;'>In Words</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {generate_vertical_rows(l_start, current_left_chunk)}
+                                            </tbody>
+                                        </table>
+                                        <div class='note-box' style='border: 1px solid #000; padding: 5px; font-size: 9px; line-height: 1.2; margin-bottom: 10px; text-align: justify;'>
+                                            <b>Note:</b> Roll Number and Marks awarded to the candidate may be entered under respective columns very carefully. Marks and Roll Number should be legible.
+                                        </div>
+                                        <div class='footer-sign' style='font-size: 10px; line-height: 1.6; font-weight: bold;'>
+                                            <div>Signature of Examiner........................................................</div>
+                                            <div>Name of Examiner...........................................................</div>
+                                            <div style='display: flex; justify-content: space-between; margin-top: 3px;'>
+                                                <span>Place............................................</span>
+                                                <span style='padding: 2px; font-size: 9px;'>Date: ____/____/________</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- ➡️ राइट फॉयल ब्लॉक (वर्टिकल क्रम में लेफ्ट साइड की पूरी सिरीज़ खत्म होने के बाद के रोल नंबर) -->
+                                    <div class='foil-block' style='width: 49%; border: 1px solid #000; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column;'>
+                                        <div class='top-meta' style='display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; font-weight: bold; margin-bottom: 5px; width: 100%; text-align: right;'>
+                                            <div style='margin-bottom: 2px;'>Paper Code...................</div>
+                                            <div>Bundle No.....................</div>
+                                        </div>
+                                        <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                        </div>
+                                        <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
+                                            <span>Examination :- CCE</span>
+                                            <span>{selected_subject.upper()} {formatted_scope}</span>
+                                        </div>
+                                        <div class='info-row' style='font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px; display: flex; justify-content: space-between;'>
+                                            <span>Subject: ..........................</span>
+                                            <span>Paper: ............................</span>
+                                        </div>
+                                        <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
+                                            <span>Maximum Marks: ........................</span>
+                                            <span>Min Pass Marks: ............</span>
+                                        </div>
+                                        <div class='foil-label' style='text-align: center; font-weight: bold; font-size: 12px; margin-bottom: 5px; letter-spacing: 2px;'>FOIL</div>
+                                        <table style='width: 100%; border-collapse: collapse; font-family: {p7_ff}; font-size: {_p7fs(10)}px; margin-bottom: 8px;'>
+                                            <thead>
+                                                <tr>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; font-weight: bold; padding: 2px;'>1</th>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; font-weight: bold; padding: 2px;'>2</th>
+                                                </tr>
+                                                <tr>
+                                                    <th rowspan='2' style='border: 1px solid #000; text-align: center; width: 15%; padding: 2px;'>Code No.</th>
+                                                    <th rowspan='2' style='border: 1px solid #000; text-align: center; width: 35%; padding: 2px;'>{column_header_text}</th>
+                                                    <th colspan='2' style='border: 1px solid #000; text-align: center; padding: 2px;'>Marks Obtained</th>
+                                                </tr>
+                                                <tr>
+                                                    <th style='border: 1px solid #000; text-align: center; width: 20%; padding: 2px;'>In Fig</th>
+                                                    <th style='border: 1px solid #000; text-align: center; width: 30%; padding: 2px;'>In Words</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {generate_vertical_rows(half_total_capacity + r_start, current_right_chunk)}
+                                            </tbody>
+                                        </table>
+                                        <div class='note-box' style='border: 1px solid #000; padding: 5px; font-size: 9px; line-height: 1.2; margin-bottom: 10px; text-align: justify;'>
+                                            <b>Note:</b> Roll Number and Marks awarded to the candidate may be entered under respective columns very carefully. Marks and Roll Number should be legible.
+                                        </div>
+                                        <div class='footer-sign' style='font-size: 10px; line-height: 1.6; font-weight: bold;'>
+                                            <div>Signature of Examiner........................................................</div>
+                                            <div>Name of Examiner...........................................................</div>
+                                            <div style='display: flex; justify-content: space-between; margin-top: 3px;'>
+                                                <span>Place............................................</span>
+                                                <span style='padding: 2px; font-size: 9px;'>Date: ____/____/________</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                """
+
+                            # 🏛️ 3. पूर्ण एकीकृत एचटीएमएल संरचना (A4 Portrait Frame)
+                            clean_foil_template = f"""
+                            <html>
+                            <head>
+                                <style>
+                                    @page {{ 
+                                        size: A4 portrait; 
+                                        margin: 8mm; 
+                                    }}
+                                    body {{ 
+                                        font-family: Arial, sans-serif; 
+                                        margin: 0; 
+                                        padding: 20px; 
+                                        background-color: #f0f2f5; 
+                                        display: flex;
+                                        flex-direction: column;
+                                        align-items: center;
+                                    }}
+                                    .a4-page-wrapper {{ 
+                                        box-sizing: border-box; 
+                                        width: 210mm; 
+                                        min-height: 297mm; 
+                                        padding: 15mm; 
+                                        margin-bottom: 30px; 
+                                        background: #ffffff !important; 
+                                        box-shadow: 0 4px 12px rgba(0,0,0,0.15); 
+                                        display: flex; 
+                                        justify-content: space-between; 
+                                        gap: 3%;
+                                        page-break-after: always; 
+                                    }}
+                                    .foil-block {{ 
+                                        width: 48.5%; 
+                                        border: 1px solid #000; 
+                                        padding: 12px; 
+                                        box-sizing: border-box; 
+                                        display: flex; 
+                                        flex-direction: column; 
+                                        background: #ffffff !important;
+                                    }}
+                                    
+                                    /* 🟢 कॉलेज के नाम के ऊपर और नीचे एक जैसी समान मजबूत बॉर्डर रेखा का नियम */
+                                    .header-block {{
+                                        text-align: center; 
+                                        border-top: 1.5px solid #000 !important; 
+                                        border-bottom: 1.5px solid #000 !important; 
+                                        padding-top: 6px !important;
+                                        padding-bottom: 6px !important; 
+                                        margin-top: 5px !important;
+                                        margin-bottom: 8px !important;
+                                    }}
+                                    
+                                    @media print {{
+                                        body {{ 
+                                            background-color: #fff; 
+                                            padding: 0; 
+                                        }}
+                                        .a4-page-wrapper {{ 
+                                            width: 100%; 
+                                            min-height: auto; 
+                                            padding: 0; 
+                                            margin-bottom: 0; 
+                                            box-shadow: none; 
+                                            page-break-after: always !important; 
+                                        }}
+                                    }}
+                                </style>
+                            </head>
+                            <body>
+                                {pages_html}
+                            </body>
+                            </html>
+                            """
+                            
+                            safe_html_string = clean_foil_template.replace("\\", "\\\\").replace("`", "'").replace("\n", " ").replace("\r", "")
+                            
+                            # स्क्रीन प्रीव्यू के लिए स्वतंत्र आईफ्रेम (स्वच्छ सैंडबॉक्स व्यू)
+                            st.components.v1.html(clean_foil_template, height=800, scrolling=True)
+                            
+                            st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
+                            
+                            # 🖨️ मुख्य सुरक्षित प्रिंटर गेटवे बटन
+                            components.html(
+                                f"""
+                                <html>
+                                <body>
+                                    <script>
+                                    function printFoilSheet() {{
+                                        var iframe = window.parent.document.createElement('iframe');
+                                        iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0';
+                                        iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
+                                        window.parent.document.body.appendChild(iframe);
+                                        
+                                        var doc = iframe.contentWindow.document;
+                                        doc.open(); doc.write(`{safe_html_string}`); doc.close();
+                                        iframe.contentWindow.focus(); iframe.contentWindow.print();
+                                        
+                                        setTimeout(function() {{ window.parent.document.body.removeChild(iframe); }}, 1000);
+                                    }}
+                                    </script>
+                                    <button onclick="printFoilSheet()" style="
+                                        width: 100%; background-color: #28a745; color: white; padding: 14px; 
+                                        border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px;
+                                        font-family: sans-serif; box-shadow: 0 4px 6px rgba(40, 167, 69, 0.2);">
+                                        🖨️ Click Here to Print Official Blank Foil Sheet (A4 Size)
+                                    </button>
+                                </body>
+                                </html>
+                                """,
+                                height=60
+                            )
+
+                        # --- फ़ॉर्मेट 2: DETAILED MARKS VIEW (Display Fixed विथ Iframe) ---
+                        elif foil_format_type == "CCE Mark Entry (Detailed Marks View)":
+                            f2_rows_per_page = 35
+                            f2_total_pages = max(1, -(-len(records_list) // f2_rows_per_page))
+                            f2_pages_html = ""
+                            for _pi, _ps in enumerate(range(0, len(records_list), f2_rows_per_page), start=1):
+                                _chunk = records_list[_ps:_ps + f2_rows_per_page]
+                                f2_pages_html += f"""
+                                <div class="wrapper">
+                                    <div class="title">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="meta-row">
+                                        <span>Examination: CCE</span>
+                                        <span>SCOPE: {chosen_option.upper()} ({target_db_year.upper()})</span>
+                                    </div>
+                                    <div class="sub-row">Subject: {selected_subject.upper()}</div>
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 10%;">Code No.</th>
+                                                <th style="width: 20%;">Roll Number</th>
+                                                <th style="width: 15%;">CCE Marks</th>
+                                                <th style="width: 15%;">Attendance</th>
+                                                <th style="width: 40%;">In Words</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>"""
+                                for _j, row in enumerate(_chunk):
+                                    idx = _ps + _j
+                                    tot = str(row.get("CCE Marks Obtained", "")).strip()
+                                    att = str(row.get("CCE Attendance Status", "")).strip()
+                                    f2_pages_html += f"""
+                                            <tr>
+                                                <td style="font-weight: bold;">{idx + 1}</td>
+                                                <td style="font-size: {_p7fs(13)}px;">{row.get("Roll No.", "")}</td>
+                                                <td style="font-weight: bold; color: blue;">{tot if tot else "&nbsp;"}</td>
+                                                <td>{att if att else "&nbsp;"}</td>
+                                                <td style="text-align: left; padding-left: 10px;">{num_to_words(tot) if tot else ""}</td>
+                                            </tr>"""
+                                f2_pages_html += f"""
+                                        </tbody>
+                                    </table>
+                                    <div class="pgno">Page {_pi} of {f2_total_pages}</div>
+                                </div>"""
+                            mark_entry_html = f"""
+                            <html>
+                            <head>
+                                <meta charset="utf-8">
+                                <style>
+                                    body {{ font-family: Arial, sans-serif; margin: 10px; background-color: #fff; color: #000; }}
+                                    .bar {{ text-align: right; margin-bottom: 8px; }}
+                                    .bar button {{ padding: 6px 14px; font-weight: bold; cursor: pointer; }}
+                                    .wrapper {{ width: 100%; max-width: 850px; margin: 0 auto 20px auto; border: 1px solid #000; padding: 15px; box-sizing: border-box; page-break-after: always; }}
+                                    .wrapper:last-child {{ page-break-after: auto; }}
+                                    .title {{ text-align: center; border-bottom: 1px solid #000; padding-bottom: 5px; margin-bottom: 5px; font-weight: bold; font-size: 14px; }}
+                                    .meta-row {{ display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; padding: 3px 0; }}
+                                    .sub-row {{ font-size: 12px; font-weight: bold; padding: 3px 0; border-bottom: 1px solid #000; margin-bottom: 8px; }}
+                                    table {{ width: 100%; border-collapse: collapse; font-size: {_p7fs(12)}px; font-family: {p7_ff}; text-align: center; }}
+                                    th, td {{ border: 1px solid #000; padding: 5px; }}
+                                    th {{ background-color: #f2f2f2; font-weight: bold; }}
+                                    .pgno {{ text-align: center; font-size: 11px; font-weight: bold; margin-top: 8px; }}
+                                    @page {{ size: A4; margin: 10mm; }}
+                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; }} }}
+                                </style>
+                            </head>
+                            <body>
+                                <div class="bar"><button onclick="window.print()">🖨️ Print</button></div>
+                                {f2_pages_html}
+                            </body>
+                            </html>
+                            """
+                            st.components.v1.html(mark_entry_html, height=650, scrolling=True)
+
+                        # --- फ़ॉर्मेट 3: MULTI-PAPER ASSESSMENT LIST (Display Fixed विथ Iframe) ---
+                        elif foil_format_type == "CCE List (Internal Evaluation - Multi Paper)":
+                            f3_rows_per_page = 30
+                            f3_total_pages = max(1, -(-len(records_list) // f3_rows_per_page))
+                            f3_pages_html = ""
+                            for _pi, _ps in enumerate(range(0, len(records_list), f3_rows_per_page), start=1):
+                                _chunk = records_list[_ps:_ps + f3_rows_per_page]
+                                f3_pages_html += f"""
+                                <div class="wrapper">
+                                    <div class="center-txt">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="center-txt" style="font-size: 13px;">Scope: {chosen_option.upper()} | Mapped Year: {target_db_year}</div>
+                                    <div class="border-bottom">CCE List (Internal Evaluation Master Log)</div>
+                                    <table>
+                                        <thead>
+                                            <tr style="font-weight: bold;">
+                                                <th style="width: 8%;">S. No.</th>
+                                                <th style="width: 16%;">Roll No.</th>
+                                                <th style="width: 24%; text-align: left;">Name</th>
+                                                <th style="width: 24%; text-align: left;">Father Name</th>
+                                                <th style="width: 14%;">CCE Obtained</th>
+                                                <th style="width: 14%;">Status</th>
+                                                <th style="width: 14%;">Sign</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>"""
+                                for _j, row in enumerate(_chunk):
+                                    idx = _ps + _j
+                                    s_name = str(row.get("Student Name", "")).upper()
+                                    f_name = str(row.get("Father Name", "")).upper()
+                                    cce_live = str(row.get("CCE Marks Obtained", "")).strip()
+                                    att_live = str(row.get("CCE Attendance Status", "")).strip()
+                                    f3_pages_html += f"""
+                                            <tr>
+                                                <td style="font-weight: bold;">{idx + 1}</td>
+                                                <td>{row.get("_orig_roll", "")}</td>
+                                                <td style="text-align: left;">{s_name}</td>
+                                                <td style="text-align: left;">{f_name}</td>
+                                                <td style="font-weight: bold; color: blue;">{cce_live if cce_live else "&nbsp;"}</td>
+                                                <td>{att_live if att_live else "&nbsp;"}</td>
+                                                <td>&nbsp;</td>
+                                            </tr>"""
+                                f3_pages_html += f"""
+                                        </tbody>
+                                    </table>
+                                    <div class="pgno">Page {_pi} of {f3_total_pages}</div>
+                                </div>"""
+                            multi_paper_html = f"""
+                            <html>
+                            <head>
+                                <meta charset="utf-8">
+                                <style>
+                                    body {{ font-family: Arial, sans-serif; margin: 10px; background-color: #fff; color: #000; }}
+                                    .bar {{ text-align: right; margin-bottom: 8px; }}
+                                    .bar button {{ padding: 6px 14px; font-weight: bold; cursor: pointer; }}
+                                    .wrapper {{ width: 100%; max-width: 950px; margin: 0 auto 20px auto; border: 1px solid #000; padding: 15px; box-sizing: border-box; page-break-after: always; }}
+                                    .wrapper:last-child {{ page-break-after: auto; }}
+                                    .center-txt {{ text-align: center; font-weight: bold; font-size: 14px; margin-bottom: 4px; }}
+                                    .border-bottom {{ text-align: center; font-weight: bold; font-size: 13px; margin-bottom: 4px; border-bottom: 1px solid #000; padding-bottom: 5px; }}
+                                    table {{ width: 100%; border-collapse: collapse; font-size: {_p7fs(12)}px; font-family: {p7_ff}; text-align: center; table-layout: fixed; }}
+                                    th, td {{ border: 1px solid #000; padding: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+                                    th {{ background-color: #f2f2f2; font-weight: bold; }}
+                                    .pgno {{ text-align: center; font-size: 11px; font-weight: bold; margin-top: 8px; }}
+                                    @page {{ size: A4; margin: 10mm; }}
+                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; }} }}
+                                </style>
+                            </head>
+                            <body>
+                                <div class="bar"><button onclick="window.print()">🖨️ Print</button></div>
+                                {f3_pages_html}
+                            </body>
+                            </html>
+                            """
+                            st.components.v1.html(multi_paper_html, height=650, scrolling=True)
+
+                        # --- फ़ॉर्मेट 4: CCE LIST - SIGNATURE FORMAT (CCE-1..CCE-4 + TOTAL) ---
+                        elif foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)":
+                            import html as _html_mod
+                            _roman = {"1st Year": "I", "2nd Year": "II", "3rd Year": "III",
+                                      "4th Year": "IV", "5th Year": "V", "6th Year": "VI"}
+                            _yr_txt = _roman.get(str(target_db_year), str(target_db_year).upper())
+                            _deg = ""
+                            for _c in ("Degree", "Eligibility Name"):
+                                if _c in foil_data_df.columns and not foil_data_df[_c].dropna().empty:
+                                    _deg = str(foil_data_df[_c].dropna().astype(str).iloc[0]).strip()
+                                    if _deg: break
+                            _deg_in = p7_sig_class_line.strip().upper()
+                            if not _deg_in:
+                                _deg_in = _deg.upper()
+                            if chosen_option != "All Years":
+                                sig_class_line = f"{_deg_in} {_yr_txt} YEAR".strip()
+                            else:
+                                sig_class_line = _deg_in
+                            if p7_sig_paper_line.strip():
+                                sig_paper_line = p7_sig_paper_line.strip()
+                            else:
+                                _subj_txt = "" if selected_subject == "All Subjects" else selected_subject.upper()
+                                _paper_kind = {
+                                    "Branch": "MAJOR", "Minor Subjects": "MINOR", "MDC Subjects": "MDC",
+                                    "Vocational Subjects": "VOCATIONAL", "PW/Ap/CE Subjects": "PW/Ap/CE Subjects"
+                                }.get(selected_filter_column, "")
+                                if _subj_txt:
+                                    sig_paper_line = f"{_paper_kind} ( {_subj_txt} )".strip()
+                                else:
+                                    sig_paper_line = _paper_kind
+                            sig_title_line = f"CCE LIST - {sig_paper_line}".strip(" -") if sig_paper_line else "CCE LIST"
+
+                            sig_rows_per_page = 30
+                            sig_max_each = "10"
+                            sig_max_total = "30"
+                            _esc = lambda v: _html_mod.escape(str(v if v is not None else "").strip())
+                            _nan = lambda v: "" if str(v).strip().lower() == "nan" else _esc(v)
+
+                            # Agar Roll No. column me data hai to Admission No. column nahi aayega
+                            sig_has_roll = any(str(_r.get("_orig_roll", "")).strip() not in ("", "nan", "None") for _r in records_list)
+                            sig_show_adm = not sig_has_roll
+                            _adm_th = '<th rowspan="2" class="c-adm" style="width:11%;">Admission No.</th>' if sig_show_adm else ""
+                            _name_w = "19%" if sig_show_adm else "25%"
+                            _tbl_cls = "sg" if sig_show_adm else "sg noadm"
+
+                            def _sig_table(chunk, start_idx, page_no, total_pages, sign=False):
+                                # sign=True => Sign. List: TOTAL nahi, CCE columns chaude, rows double unchi
+                                # Dono lists ki columns ki chaudai ek jaisi (marks list me TOTAL ke liye 6% nikalkar barabar ghataai gayi)
+                                _b_sno, _b_adm, _b_roll, _b_nm = 4.0, 9.0, 9.0, 14.0
+                                _b_cce = 12.5 if sig_show_adm else 14.75
+                                _tot_w = 6.0
+                                _k = 100.0 / (100.0 + _tot_w)
+                                _pc = lambda v: f"{round(v, 2)}%"
+                                if sign:
+                                    _w_sno, _w_adm, _w_roll, _w_nm = _pc(_b_sno), _pc(_b_adm), _pc(_b_roll), _pc(_b_nm)
+                                    _w_cce = _pc(_b_cce)
+                                    _grp_txt = "SIGNATURE"
+                                    _tot_th = ""
+                                    _cls = "page pg-sign"
+                                else:
+                                    _w_sno, _w_adm, _w_roll, _w_nm = _pc(_b_sno * _k), _pc(_b_adm * _k), _pc(_b_roll * _k), _pc(_b_nm * _k)
+                                    _w_cce = _pc(_b_cce * _k)
+                                    _grp_txt = "MARKS"
+                                    _tot_th = f'<th rowspan="2" class="c-tot" style="width:{_pc(_tot_w * _k)};">TOTAL<br>({sig_max_total})</th>'
+                                    _cls = "page pg-marks"
+                                _adm_head = f'<th rowspan="2" style="width:{_w_adm};">Admission No.</th>' if sig_show_adm else ""
+                                _cce_head = "".join(
+                                    f'<th style="width:{_w_cce};">CCE-{k}<br>({sig_max_each})</th>' for k in (1, 2, 3, 4)
+                                )
+                                t = f"""
+                                <div class="{_cls}">
+                                <div class="c1">GOVT. KAMLARAJA GIRLS POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                <div class="c2">{_esc(sig_class_line)}</div>
+                                <div class="c2">{_esc(sig_title_line)}</div>
+                                <table class="sg">
+                                  <thead>
+                                    <tr>
+                                      <th rowspan="2" style="width:{_w_sno};">S. No.</th>
+                                      {_adm_head}
+                                      <th rowspan="2" style="width:{_w_roll};">Roll No.</th>
+                                      <th rowspan="2" style="width:{_w_nm};">Student Name</th>
+                                      <th rowspan="2" style="width:{_w_nm};">Father Name</th>
+                                      <th colspan="4">{_grp_txt}</th>
+                                      {_tot_th}
+                                    </tr>
+                                    <tr>
+                                      {_cce_head}
+                                    </tr>
+                                  </thead>
+                                  <tbody>"""
+                                for j, r in enumerate(chunk):
+                                    adm_td = f"<td>{_nan(r.get('Admission Application Number', ''))}</td>" if sig_show_adm else ""
+                                    if sign:
+                                        _blank_cells = '<td></td><td></td><td></td><td></td>'
+                                    else:
+                                        _blank_cells = '<td class="ed"></td><td class="ed"></td><td class="ed"></td><td class="ed"></td><td class="tot"></td>'
+                                    t += f"""
+                                    <tr>
+                                      <td>{start_idx + j + 1}</td>
+                                      {adm_td}
+                                      <td>{_nan(r.get("_orig_roll", ""))}</td>
+                                      <td class="l">{_nan(r.get("Student Name", ""))}</td>
+                                      <td class="l">{_nan(r.get("Father Name", ""))}</td>
+                                      {_blank_cells}
+                                    </tr>"""
+                                t += f"""
+                                  </tbody>
+                                </table>
+                                <div class="pgno">Page {page_no} of {total_pages}</div>
+                                </div>"""
+                                return t
+
+                            sig_pages_html = ""
+                            _sig_total_pages = max(1, -(-len(records_list) // sig_rows_per_page))
+                            for _pi, _ps in enumerate(range(0, len(records_list), sig_rows_per_page), start=1):
+                                sig_pages_html += _sig_table(records_list[_ps:_ps + sig_rows_per_page], _ps, _pi, _sig_total_pages)
+
+                            # 📝 Sign. List pages: rows double unchi hone se ek page par kam rows (14)
+                            sign_rows_per_page = 14
+                            sign_pages_html = ""
+                            _sign_total_pages = max(1, -(-len(records_list) // sign_rows_per_page))
+                            for _pi, _ps in enumerate(range(0, len(records_list), sign_rows_per_page), start=1):
+                                sign_pages_html += _sig_table(records_list[_ps:_ps + sign_rows_per_page], _ps, _pi, _sign_total_pages, sign=True)
+
+                            sig_full_html = f"""
+                            <html>
+                            <head>
+                              <meta charset="utf-8">
+                              <style>
+                                body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
+                                .bar {{ text-align:right; margin-bottom:8px; }}
+                                .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }}
+                                .bar #modeLbl {{ font-size:12px; font-weight:bold; margin-right:8px; }}
+                                body.entry td.ed {{ background:#fffbe0; outline:1px dashed #c9a400; outline-offset:-2px; }}
+                                body.entry td.ed:focus {{ background:#fff3b0; outline:2px solid #0b57d0; }}
+                                td.tot {{ font-weight:bold; }}
+                                /* 📝 Sign. List: alag pages — marks wale aur sign wale sets me se ek hi dikhta hai */
+                                #signSet {{ display:none; }}
+                                body.signmode #signSet {{ display:block; }}
+                                body.signmode #marksSet {{ display:none; }}
+                                .pg-sign td {{ height:50px; }}
+                                .page {{ max-width: 900px; margin: 0 auto 20px auto; }}
+                                .page + .page {{ page-break-before: always; }}
+                                .c1 {{ text-align:center; font-weight:bold; font-size:15px; }}
+                                .c2 {{ text-align:center; font-weight:bold; font-size:13px; margin-top:3px; }}
+                                table {{ width:100%; border-collapse:collapse; margin-top:8px; font-size:{_p7fs(11)}px; font-family:{p7_ff}; text-align:center; table-layout:fixed; }}
+                                th, td {{ border:1px solid #000; padding:4px 3px; height:20px; overflow:hidden; word-wrap:break-word; }}
+                                th {{ font-weight:bold; }}
+                                td.l {{ text-align:left; }}
+                                .pgno {{ text-align:center; font-size:11px; font-weight:bold; margin-top:8px; }}
+                                @page {{ size: A4; margin: 10mm; }}
+                                @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ margin:0; }} }}
+                              </style>
+                            </head>
+                            <body>
+                              <div class="bar">
+                                <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+                                <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+                                <button id="signBtn" type="button">📝 Sign. List</button>
+                                <button type="button" onclick="window.print()">🖨️ Print</button>
+                              </div>
+                              <div id="marksSet">{sig_pages_html}</div>
+                              <div id="signSet">{sign_pages_html}</div>
+                              <script>
+                                var cells = Array.prototype.slice.call(document.querySelectorAll('td.ed'));
+                                var btn = document.getElementById('modeBtn');
+                                var lbl = document.getElementById('modeLbl');
+                                var editing = false;
+                                var signing = false;
+                                var signBtn = document.getElementById('signBtn');
+                                function setSign(on) {{
+                                  if (on && editing) {{ setMode(false); }}
+                                  signing = on;
+                                  document.body.classList.toggle('signmode', on);
+                                  signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
+                                  btn.disabled = on;
+                                  lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
+                                }}
+                                signBtn.addEventListener('click', function() {{ setSign(!signing); }});
+                                function setMode(on) {{
+                                  editing = on;
+                                  cells.forEach(function(td) {{ td.contentEditable = on ? 'true' : 'false'; }});
+                                  document.body.classList.toggle('entry', on);
+                                  btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+                                  lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+                                  if (on && cells.length) {{ cells[0].focus(); }}
+                                }}
+                                btn.addEventListener('click', function() {{ setMode(!editing); }});
+                                cells.forEach(function(td, i) {{
+                                  td.addEventListener('keydown', function(e) {{
+                                    if (e.key === 'Enter') {{
+                                      e.preventDefault();
+                                      var nxt = cells[i + 4];   // ek row neeche, usi column me
+                                      if (nxt) {{ nxt.focus(); }}
+                                    }}
+                                  }});
+                                  td.addEventListener('input', function() {{ calcTotal(td.parentElement); }});
+                                }});
+                                // TOTAL = CCE-1..CCE-4 me se sabse zyada 3 marks ka jod (khud nikalta hai)
+                                function calcTotal(tr) {{
+                                  var eds = tr.querySelectorAll('td.ed');
+                                  var tot = tr.querySelector('td.tot');
+                                  var nums = [];
+                                  eds.forEach(function(c) {{
+                                    var v = parseFloat((c.textContent || '').trim());
+                                    if (!isNaN(v)) {{ nums.push(v); }}
+                                  }});
+                                  if (!nums.length) {{ tot.textContent = ''; return; }}
+                                  nums.sort(function(a, b) {{ return b - a; }});
+                                  var sum = nums.slice(0, 3).reduce(function(a, b) {{ return a + b; }}, 0);
+                                  tot.textContent = String(Math.round(sum * 100) / 100);
+                                }}
+                                window.addEventListener('beforeprint', function() {{ if (editing) {{ setMode(false); }} }});
+                              </script>
+                            </body>
+                            </html>
+                            """
+                            st.components.v1.html(sig_full_html, height=650, scrolling=True)
 
 
 def page_cce():
     df = load()
     if df.empty:
         return st.info("अभी कोई प्रवेश नहीं है।")
-    p15_heading("🎯 Subject चुनें", "नीचे की अंक-प्रविष्टि और Foil Sheet, दोनों इसी चुनाव पर चलती हैं।")
+    part = ss.get("ccepart", "entry")
+    buttons([("entry", "📝 1. CCE अंक भरें"), ("foil", "📄 2. Foil Sheet बनाएँ")], part, "ccepart")
+    if part == "foil":
+        return p7_foil(df)
+    p15_heading("🎯 Subject चुनें", "अंक भरने के लिए विषय चुनें।")
     a, b = st.columns(2)
     kinds = [c for c in ["Branch"] + list(CHECK) if c in df.columns]
     column = a.selectbox("Subject किस column से", kinds)
@@ -899,58 +1816,26 @@ def page_cce():
     if keep.empty:
         return
 
-    part = ss.get("ccepart", "entry")
-    buttons([("entry", "📝 1. CCE अंक भरें"), ("foil", "📄 2. Foil Sheet बनाएँ")], part, "ccepart")
-    if part == "entry":
-        maximum = st.number_input("अधिकतम अंक", 1, 100, 20)
-        cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
-        if "Remark" not in df.columns:
-            df["Remark"] = ""
-        view = keep.reindex(columns=cols).fillna("")
-        new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}",
-                             column_config={"CCE Marks Obtained": st.column_config.TextColumn(f"CCE Marks (Max {maximum})"),
-                                            "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance", options=["Present", "Absent", "Detained"])})
-        if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
-            new = new.fillna("")
-            marks = new["CCE Marks Obtained"].str.strip()
-            wrong = marks[(marks != "") & ~(pd.to_numeric(marks, errors="coerce").between(0, maximum))]
-            if len(wrong):
-                st.error(f"{len(wrong)} अंक गलत हैं (0 से {maximum} तक भरें): " + ", ".join(new.loc[wrong.index, "Student Name"].head(5)))
-            else:
-                df.loc[new.index, cols[4:]] = new[cols[4:]]
-                save(df)
-                done("CCE अंक save हो गए।")
-        list_tools(new)
-        return
-
-    formats = ["University Official Blank Foil (दो हिस्से)", "CCE Mark Entry (अंक सहित)", "CCE List (कई Paper)", "Signature Format (CCE-1 से CCE-4 + Total)"]
-    kind = formats.index(st.selectbox("📄 Foil Format", formats))
-    paper = st.text_input("📘 Paper का नाम / Code")
-    a, b = st.columns(2)
-    class_line = a.text_input("✍️ Class line", f"{degree if degree != 'All' else ''} {year if year != 'All' else ''}".strip(), key=f"cl{degree}{year}")
-    scale = b.number_input("🔠 Print Font Size (%)", 60, 160, 100)
-    papers, parts, part_max, with_admission = 4, 4, 5, True
-    if kind == 2:
-        papers = st.number_input("कितने Paper", 1, 8, 4)
-    if kind == 3:
-        a, b = st.columns(2)
-        parts = a.number_input("कितने CCE", 1, 6, 4)
-        part_max = b.number_input("हर CCE के अधिकतम अंक", 1, 50, 5)
-        with_admission = switch("cceadm", "✅ Admission No. दिखेगा", "⬜ Admission No. नहीं", True)
-    first_year = year == "1st Year" or switch("ccename", "✅ Roll No. न हो तो नाम छपेगा", "⬜ Roll No. न हो तो खाली")
-    students = []
-    for _, r in keep.iterrows():
-        absent = r.get("CCE Attendance Status", "") == "Absent"
-        mark = "ABSENT" if absent else r.get("CCE Marks Obtained", "")
-        students.append({"roll": r["Roll No."].strip() or (r["Student Name"].upper() if first_year else ""), "name": r["Student Name"],
-                         "father": r["Father Name"], "admission": r["Application Number"], "marks": mark, "words": in_words(mark)})
-    info = [("h2", college_name()), ("h3", "CONTINUOUS COMPREHENSIVE EVALUATION (CCE) - FOIL SHEET"),
-            ("p", f"Class: {class_line}    Subject: {subject}"), ("p", f"Paper: {paper}" if paper else "")]
-    pages = foil_pages(kind, students, info, int(papers), int(parts), int(part_max), with_admission)
-    page = foil_html(pages, kind in (2, 3), scale)
-    st.info(f"{len(pages)} पन्ने बनेंगे।")
-    components.html(page, height=620, scrolling=True)
-    st.download_button("📄 Foil File (HTML) डाउनलोड", page.encode("utf-8"), "cce_foil.html", use_container_width=True)
+    maximum = st.number_input("अधिकतम अंक", 1, 100, 20)
+    cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
+    if "Remark" not in df.columns:
+        df["Remark"] = ""
+    view = keep.reindex(columns=cols).fillna("")
+    new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}",
+                         column_config={"CCE Marks Obtained": st.column_config.TextColumn(f"CCE Marks (Max {maximum})"),
+                                        "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance", options=["Present", "Absent", "Detained"])})
+    if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
+        new = new.fillna("")
+        marks = new["CCE Marks Obtained"].str.strip()
+        wrong = marks[(marks != "") & ~(pd.to_numeric(marks, errors="coerce").between(0, maximum))]
+        if len(wrong):
+            st.error(f"{len(wrong)} अंक गलत हैं (0 से {maximum} तक भरें): " + ", ".join(new.loc[wrong.index, "Student Name"].head(5)))
+        else:
+            df.loc[new.index, cols[4:]] = new[cols[4:]]
+            save(df)
+            done("CCE अंक save हो गए।")
+    list_tools(new)
+    
 
 
 def page_result():
