@@ -143,6 +143,15 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 .p15i{background:#EAF3FF;border-radius:10px;padding:14px 16px;color:#14489B;margin-bottom:12px}.p15i code{background:transparent;color:#14489B}
 .stApp .st-key-p15tool button[data-testid^="stBaseButton-primary"]{background:#7B2038!important;border-radius:6px!important;box-shadow:none}
 .stApp .st-key-p15tool button[data-testid^="stBaseButton-primary"] p{color:#fff!important;font-size:15px}
+.hb1,.hb2,.hb3{color:#fff;font-weight:800;border-radius:14px;margin:12px 0 10px;box-shadow:0 8px 22px rgba(26,60,110,.25)}
+.hb1{font-size:23px;padding:16px 22px;background:linear-gradient(135deg,#1a3c6e,#2f5fb3 60%,#5b4bdb)}
+.hb2{font-size:20px;padding:13px 20px;background:linear-gradient(135deg,#1f4d8f,#3468c4 60%,#6a5be0)}
+.hb3{font-size:18px;padding:11px 18px;background:linear-gradient(135deg,#2b5aa8,#4a6fd6 60%,#6a5be0)}
+.stApp .list.n5{border-color:#1a3c6e}.stApp .list.n5 th{background:#1a3c6e;color:#fff}
+.stApp .list.n5 tr:nth-child(even) td{background:#f1f5fc}
+.stApp .st-key-n5 [data-testid="stMetric"]{border-color:#b7c7ee;border-top:5px solid #5b4bdb;background:#eef3ff}
+.stApp .st-key-n5 button[data-testid^="stBaseButton-primary"]{background:linear-gradient(135deg,#1a3c6e,#5b4bdb)!important}
+.stApp .st-key-n5 button[data-testid^="stBaseButton-primary"] p{color:#fff!important}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -1860,38 +1869,74 @@ def degree_groups(df):
     return groups
 
 
+# N5 के रंग: लाल = गलत, नीला = खाली, पीला = Branch, हरा = सही
+N5_COLOUR = {"bad": "background:#f8d7da;color:#721c24;border:2px solid #dc3545", "blank": "background:#d1ecf1;color:#0c5460;border:2px solid #17a2b8",
+             "branch": "background:#fff3cd;color:#856404;border:1px solid #ffc107", "ok": "background:#d4edda;color:#155724;border:1px solid #28a745"}
+
+
+def n5_table(df, styles):
+    """styles[r][c] में रंग की कुंजी; बाकी cells सफ़ेद/हल्के नीले।"""
+    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in df.columns)
+    body = ""
+    for r, row in enumerate(df.head(300).values.tolist()):
+        cells = "".join(f"<td style='{N5_COLOUR.get(styles[r][c], '').replace(';', '!important;') + ('!important' if styles[r][c] else '')}{';font-weight:700' if styles[r][c] else ''}'>{html.escape(str(v))}</td>"
+                        for c, v in enumerate(row))
+        body += f"<tr>{cells}</tr>"
+    st.markdown(f"<div class='list n5'><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
+    if len(df) > 300:
+        st.caption(f"स्क्रीन पर पहले 300 · कुल {len(df)}")
+
+
 def page_dashboard():
-    df = load()
-    for col, label, value in zip(st.columns(3), ["कुल प्रवेश", "Approval बाकी", "Roll No. बाकी"],
-                                 [len(df), len(load(PENDING)), int((df["Roll No."] == "").sum())]):
-        col.metric(label, value)
-    groups = degree_groups(df)
-    names = list(groups)
-    chosen = ss.get("degree") if ss.get("degree") in names else "सभी"
-    for row in (names[:5], names[5:]):
-        buttons([(n, f"{n} ({int(groups[n].sum())})") for n in row], chosen, "degree")
-    part = df[groups[chosen]]
-    if part.empty:
-        return st.info("इस Degree का अभी कोई student नहीं है।")
-    view = ss.get("view", "summary")
-    buttons([("summary", "📊 विषय Summary"), ("students", "👥 Students की पूरी List")], view, "view")
-    if view == "students":
-        part = search(part, "dash_q")
-        columns = BASIC + [c for c, _ in SUBJECT_COLS if c not in BASIC and c in part.columns]
-        table(part[columns])
-        st.download_button(f"📥 List डाउनलोड ({len(part)})", excel(part), "students.xlsx", type="primary")
-        return
-    sheets = []
-    for col, title in SUBJECT_COLS:
-        if col not in part.columns or not (part[col] != "").any():
-            continue
-        count = part[col].replace("", "(खाली)").value_counts().rename_axis("विषय").reset_index(name="Students")
-        sheets.append(count.assign(प्रकार=col))
-        with st.container(border=True):
-            st.markdown(f"<div class='dept'>{title} · {len(count)} विषय</div>", unsafe_allow_html=True)
-            table(count)
-    if sheets:
-        st.download_button("📥 Summary डाउनलोड", excel(pd.concat(sheets, ignore_index=True)), "summary.xlsx", type="primary")
+    with st.container(key="n5"):
+        df = load()
+        for col in CHECK:
+            if col not in df.columns:
+                df[col] = ""
+        groups = degree_groups(df)
+        names = list(groups)
+        chosen = ss.get("degree") if ss.get("degree") in names else "सभी"
+        st.markdown("<div class='hb1'>📊 Dashboard · डिग्री-वाइज़ लाइव काउंटर</div>", unsafe_allow_html=True)
+        for row in (names[:5], names[5:]):
+            buttons([(n, f"{n} ({int(groups[n].sum())})") for n in row], chosen, "degree")
+        part = df[groups[chosen]]
+        if part.empty:
+            return st.info("इस Degree का अभी कोई student नहीं है।")
+        saved = read_json("subject_rules.json")
+        rules = saved.get("rules", {})
+        marks = check_rows(part, groups, rules, set(saved.get("approved", [])), [])
+        a, b, c = st.columns(3)
+        a.metric("👥 कुल छात्र", len(part))
+        b.metric("🔵 खाली Cell", sum(k == "blank" for m in marks.values() for k in m.values()))
+        c.metric("🔴 गलत विषय", sum(k == "bad" for m in marks.values() for k in m.values()))
+        st.markdown(f"<div class='hb2'>🎓 {html.escape(chosen)} डैशबोर्ड</div>", unsafe_allow_html=True)
+        view = ss.get("view", "summary")
+        buttons([("summary", "📊 विषय Summary"), ("students", "👥 Students की पूरी List")], view, "view")
+
+        if view == "students":
+            part = search(part, "dash_q")
+            columns = BASIC + [c for c, _ in SUBJECT_COLS if c not in BASIC and c in part.columns]
+            styles = []
+            for i in part.index[:300]:
+                m = marks[i]
+                styles.append([("branch" if c == "Branch" and m.get(c) == "bad" else {"ok2": "ok"}.get(m.get(c), m.get(c, ""))) for c in columns])
+            n5_table(part[columns], styles)
+            list_tools(part[columns])
+            return
+
+        sheets = []
+        for col, title in SUBJECT_COLS:
+            if col not in part.columns:
+                continue
+            count = part[col].replace("", "(खाली)").value_counts().rename_axis("विषय").reset_index(name="Students")
+            wrong = {str(part.at[i, col]) for i, m in marks.items() if m.get(col) == "bad" and i in part.index}
+            kinds = ["blank" if v == "(खाली)" else "bad" if v in wrong else "branch" if col == "Branch" else "ok" for v in count["विषय"]]
+            sheets.append(count.assign(प्रकार=col))
+            st.markdown(f"<div class='hb3'>{title} · {len(count)} विषय</div>", unsafe_allow_html=True)
+            n5_table(count, [[k, k] for k in kinds])
+            list_tools(count)
+        if sheets:
+            st.download_button("📥 Summary डाउनलोड", excel(pd.concat(sheets, ignore_index=True)), "summary.xlsx", type="primary")
 
 
 CHECK = {"Minor Subjects": "Minor", "MDC Subjects": "MDC", "Vocational Subjects": "Vocational", "PW/Ap/CE Subjects": "PW/Ap/CE"}
