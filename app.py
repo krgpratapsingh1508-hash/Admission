@@ -457,7 +457,7 @@ def photo_upload():
         with zipfile.ZipFile(buf, "w") as z:
             for number, image in rows:
                 z.writestr(f"{number}.jpg", image)
-        st.download_button("📦 सभी Photo का Backup (ZIP)", buf.getvalue(), "photos_backup.zip")
+        time_download("📦 सभी Photo का Backup (ZIP)", buf.getvalue(), "zip", "Admission Master Database Photos")
 
 
 def page_upload():
@@ -2266,32 +2266,85 @@ def read_backup(f):
         return read_any(f)
     parts = []
     with zipfile.ZipFile(f) as z:
-        for name in z.namelist():
+        names = [n for n in z.namelist() if n.lower().endswith((".xlsx", ".xls", ".csv"))]
+        master = [n for n in names if n.endswith("Master Data.xlsx")]
+        for name in master or names:
             item = io.BytesIO(z.read(name))
             item.name = name
             parts.append(read_any(item))
     return pd.concat(parts, ignore_index=True).fillna("")
 
 
+def time_download(label, data, extension, prefix="Admission Master Database"):
+    """Button दबाने के ठीक उसी समय की तारीख़ और time (भारत) फ़ाइल के नाम में लगता है।"""
+    if not data:
+        return
+    if len(data) > 15_000_000:  # बहुत बड़ी फ़ाइल (photos): साधारण download, time page खुलने का
+        now = pd.Timestamp.now(tz="Asia/Kolkata")
+        st.download_button(label, data, f"{prefix} {now:%d.%m.%Y} {now.hour % 12 or 12}.{now:%M %p}.{extension}")
+        return
+    packed = base64.b64encode(data).decode()
+    components.html(f"""<button onclick="save()" style="width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;
+background:linear-gradient(90deg,#FFC94D,#FF8A4C);color:#3B1C32;cursor:pointer">{label}</button>
+<script>
+function save() {{
+  var t = new Date(Date.now() + 330 * 60000), two = function (n) {{ return String(n).padStart(2, '0'); }};
+  var hour = t.getUTCHours();
+  var name = '{prefix} ' + two(t.getUTCDate()) + '.' + two(t.getUTCMonth() + 1) + '.' + t.getUTCFullYear() + ' '
+             + (hour % 12 || 12) + '.' + two(t.getUTCMinutes()) + ' ' + (hour < 12 ? 'AM' : 'PM') + '.{extension}';
+  var text = atob('{packed}'), bytes = new Uint8Array(text.length);
+  for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  var link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes]));
+  link.download = name;
+  document.body.appendChild(link); link.click(); link.remove();
+}}
+</script>""", height=62)
+
+
+def full_backup(df):
+    """एक folder में: Master Data Excel, CCE Marks Excel और Photos।"""
+    folder = "Admission Master Database/"
+    cce_cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "Degree", "Branch", "Subject",
+                "Current Year", "CCE Marks Obtained", "CCE Attendance Status"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(folder + "Master Data.xlsx", excel(df))
+        z.writestr(folder + "CCE Marks.xlsx", excel(df.reindex(columns=cce_cols).fillna("")))
+        z.writestr(folder + "Photos/", "")  # photo न हों तब भी folder बने
+        done_names = set()
+        with contextlib.closing(photo_db()) as con:
+            for number, image in con.execute("SELECT app_no, image FROM photos"):
+                name = number.replace("/", "-") + ".jpg"
+                done_names.add(name.lower())
+                z.writestr(folder + "Photos/" + name, image)
+        if os.path.isdir("photos"):  # GitHub वाले photos folder की भी
+            for name in os.listdir("photos"):
+                if name.lower().endswith((".jpg", ".jpeg", ".png")) and name.lower() not in done_names:
+                    z.write(os.path.join("photos", name), folder + "Photos/" + name)
+    return buf.getvalue()
+
+
 def page_backup():
     df = load()
-    st.download_button("📦 पूरा Backup (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "backup.csv")
-    st.download_button("📥 पूरा Data (Excel)", excel(df), "master.xlsx")
+    time_download("📦 पूरा Backup (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "csv")
+    time_download("📥 पूरा Data (Excel)", excel(df), "xlsx")
+    time_download("🗃️ पूरा Backup ZIP (Data + CCE + Photo)", full_backup(df), "zip")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for degree, part in df.groupby(df["Degree"].replace("", "other")):
             z.writestr(f"{degree.replace('/', '-')}.xlsx", excel(part))
-    st.download_button("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue(), "students.zip", disabled=df.empty)
+    time_download("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue() if len(df) else b"", "zip")
 
     st.markdown("<div class='dept'>📤 Backup File Upload (Data वापस लाएँ)</div>", unsafe_allow_html=True)
-    password = st.text_input("🔑 Master Admin Password दोबारा डालें", type="password", key="restore_pw")
-    try:
-        real = st.secrets["passwords"]["Master Admin"]
+    password = st.text_input("🔑 Backup Upload PIN डालें", type="password", key="restore_pw")
+    try:  # Secrets में BACKUP_PIN हो तो वही चलेगा
+        real = str(st.secrets["BACKUP_PIN"] if "BACKUP_PIN" in st.secrets else st.secrets["backup_pin"])
     except Exception:
-        real = USERS["Master Admin"][0]
+        real = "15081999"
     if password != real:
         if password:
-            st.error("गलत password, Upload बंद है।")
+            st.error("गलत PIN, Upload बंद है।")
         return
     f = st.file_uploader("Backup file चुनें (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"], key="restore")
     if not f:
@@ -2306,6 +2359,9 @@ def page_backup():
     sure = switch("restore", "✅ पक्का: पुराना Master data बदलेगा", "⚠️ पुराना data बदलने की पुष्टि करें")
     if st.button("💥 Backup से Data वापस लाएँ", type="primary", disabled=not sure):
         save(new)
+        if f.name.lower().endswith(".zip"):  # ZIP में photos हों तो वे भी वापस
+            f.seek(0)
+            save_photos([f], photo_names(new))
         ss["trash"] = set()
         ss["sw_restore"] = False
         done(f"{len(new)} रिकॉर्ड वापस आ गए।")
