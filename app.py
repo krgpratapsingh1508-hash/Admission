@@ -356,6 +356,8 @@ def excel_upload():
                 return
             if "Academic Year" not in df.columns:
                 df = df.assign(**{"Academic Year": year})
+            df.to_csv("last_upload.csv", index=False)
+            write_json("portal_settings.json", last_upload_name=os.path.splitext(f.name)[0])
             df = df.assign(**{"Uploaded File Name": f.name, "File Type": kind, "Admission Year": year, "Admission Session": session})
             if "Uploaded File Name" in stage.columns:  # वही फ़ाइल दोबारा हो तो पुरानी की जगह नई
                 stage = stage[stage["Uploaded File Name"] != f.name]
@@ -2306,6 +2308,110 @@ function save() {{
 </script>""", height=62)
 
 
+def approved_numbers(df):
+    """N3/N4 में approve हुए students के Application Number।"""
+    if not os.path.exists("nep_master_perma_db.db"):
+        return set()
+    try:
+        with contextlib.closing(sqlite3.connect("nep_master_perma_db.db")) as con:
+            keys = {str(k).strip() for (k,) in con.execute("SELECT student_key FROM subject_approvals")}
+    except sqlite3.Error:
+        return set()
+    hit = df["Roll No."].str.strip().isin(keys) | df["Application Number"].str.strip().isin(keys)
+    return set(df.loc[hit, "Application Number"])
+
+
+def build_report(df):
+    """Report.xlsx: 7 sheets (पुराने N5 के Master Excel जैसी)।"""
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    df = df.fillna("").reset_index(drop=True)
+    for col in CHECK:
+        if col not in df.columns:
+            df[col] = ""
+    pg = df["Degree"].map(is_pg).astype(bool)
+    ug, pgs = df[~pg & (df["Degree"] != "")], df[pg]
+    rules, approved = locked_rules(), approved_numbers(df)
+    groups = degree_groups(ug)
+    marks_ug = check_rows(ug, groups, rules, approved, [])
+    marks_pg = check_rows(pgs, degree_groups(pgs), {}, approved, list(CHECK))
+    fills = {"blank": "D1ECF1", "bad": "F8D7DA", "ok2": "D4EDDA"}
+    names = {"Branch": "Branch", **CHECK}
+
+    def reason(row, marks):
+        parts = [f"{names[c]}: {'खाली' if k == 'blank' else 'गलत - ' + str(row[c])}" for c, k in marks.items() if k in ("blank", "bad")]
+        return "; ".join(parts)
+
+    problems = []
+    for data, marks in ((ug, marks_ug), (pgs, marks_pg)):
+        for i, row in data.iterrows():
+            why = reason(row, marks[i])
+            if why:
+                problems.append({"Level": "UG" if data is ug else "PG", "Application Number": row["Application Number"], "Roll No.": row["Roll No."],
+                                 "Student Name": row["Student Name"], "Degree": row["Degree"], "Branch": row["Branch"], "कारण": why,
+                                 "Approved": "हाँ" if row["Application Number"] in approved else "नहीं"})
+    problems = pd.DataFrame(problems, columns=["Level", "Application Number", "Roll No.", "Student Name", "Degree", "Branch", "कारण", "Approved"])
+
+    blocks = []  # Sheet 4: Branch-wise विषय
+    for branch, part in ug.groupby(ug["Branch"].replace("", "(खाली)")):
+        blocks.append((branch, len(part), {t: part[c].replace("", "(खाली)").value_counts() for c, t in CHECK.items()}))
+    summary = []  # Sheet 5: Degree + Branch
+    for (degree, branch), part in df[df["Degree"] != ""].groupby(["Degree", "Branch"]):
+        summary.append({"Degree": degree, "Branch": branch or "(खाली)", "Category": "कुल प्रवेश", "Subject": "-", "Students": len(part)})
+        for col, title in CHECK.items():
+            for subject, count in part[col].replace("", "(खाली)").value_counts().items():
+                summary.append({"Degree": degree, "Branch": branch or "(खाली)", "Category": title, "Subject": subject, "Students": count})
+
+    try:
+        upload = pd.read_csv("last_upload.csv", dtype=str).fillna("")
+    except (OSError, ValueError):
+        upload = pd.DataFrame({"सूचना": ["अभी तक कोई फ़ाइल Upload नहीं हुई।"]})
+    upload_name = read_json("portal_settings.json").get("last_upload_name", "Uploaded_File")
+
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        sheets = [("1_" + re.sub(r"[\\\\/*?:\\[\\]]", "", upload_name)[:25], upload), ("2_UG_Master_List", ug), ("3_PG_Master_List", pgs)]
+        for title, data in sheets:
+            data.to_excel(writer, sheet_name=title, index=False)
+        # Sheet 4
+        sheet4 = writer.book.create_sheet("4_Branch_Subjects")
+        row = 1
+        for branch, total, counts in blocks:
+            sheet4.cell(row, 1, f"{branch}").font = Font(bold=True, size=13)
+            sheet4.cell(row, 2, f"कुल प्रवेश: {total}").font = Font(bold=True)
+            for c in range(1, 10):
+                sheet4.cell(row, c).fill = PatternFill("solid", fgColor="FFF3CD")
+            for k, (title, series) in enumerate(counts.items()):
+                sheet4.cell(row + 1, 1 + k * 2, title).font = Font(bold=True)
+                sheet4.cell(row + 1, 2 + k * 2, "Count").font = Font(bold=True)
+                for r, (subject, count) in enumerate(series.items(), row + 2):
+                    sheet4.cell(r, 1 + k * 2, subject)
+                    sheet4.cell(r, 2 + k * 2, int(count))
+            row += 3 + max([len(s) for s in counts.values()] + [1])
+        sheet4.column_dimensions["A"].width = 38
+        for k in range(2, 10):
+            sheet4.column_dimensions[get_column_letter(k)].width = 38 if k % 2 else 10
+        pd.DataFrame(summary, columns=["Degree", "Branch", "Category", "Subject", "Students"]).to_excel(writer, sheet_name="5_Degree_Branch_Summary", index=False)
+        problems.to_excel(writer, sheet_name="6_Wrong_Blank_Reason", index=False)
+        problems[problems["Approved"] == "हाँ"].to_excel(writer, sheet_name="7_Approved", index=False)
+        # रंग: Sheet 2 और 3
+        for title, data, marks in (("2_UG_Master_List", ug, marks_ug), ("3_PG_Master_List", pgs, marks_pg)):
+            sheet = writer.sheets[title]
+            for r, i in enumerate(data.index, 2):
+                for col, kind in marks[i].items():
+                    if col in data.columns and kind in fills:
+                        sheet.cell(r, data.columns.get_loc(col) + 1).fill = PatternFill("solid", fgColor=fills[kind])
+        for sheet in writer.book.worksheets:
+            for cell in sheet[1] if sheet.title != "4_Branch_Subjects" else []:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="1A3C6E")
+            if sheet.title != "4_Branch_Subjects":
+                sheet.freeze_panes = "A2"
+                for n in range(1, sheet.max_column + 1):
+                    sheet.column_dimensions[get_column_letter(n)].width = 18
+    return buf.getvalue()
+
+
 def full_backup(df):
     """एक folder में: Master Data Excel, CCE Marks Excel और Photos।"""
     folder = "Admission Master Database/"
@@ -2314,6 +2420,7 @@ def full_backup(df):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(folder + "Master Data.xlsx", excel(df))
+        z.writestr(folder + "Report.xlsx", build_report(df))
         z.writestr(folder + "CCE Marks.xlsx", excel(df.reindex(columns=cce_cols).fillna("")))
         z.writestr(folder + "Photos/", "")  # photo न हों तब भी folder बने
         done_names = set()
@@ -2333,7 +2440,8 @@ def page_backup():
     df = load()
     time_download("📦 पूरा Backup (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "csv")
     time_download("📥 पूरा Data (Excel)", excel(df), "xlsx")
-    time_download("🗃️ पूरा Backup ZIP (Data + CCE + Photo)", full_backup(df), "zip")
+    time_download("🗃️ पूरा Backup ZIP (Data + Report + CCE + Photo)", full_backup(df), "zip")
+    time_download("📑 Report Excel (7 Sheets)", build_report(df), "xlsx", "Report")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for degree, part in df.groupby(df["Degree"].replace("", "other")):
