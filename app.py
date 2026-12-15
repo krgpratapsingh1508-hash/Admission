@@ -1903,7 +1903,7 @@ def page_dashboard():
         if part.empty:
             return st.info("इस Degree का अभी कोई student नहीं है।")
         saved = read_json("subject_rules.json")
-        rules = saved.get("rules", {})
+        rules = locked_rules()
         marks = check_rows(part, groups, rules, set(saved.get("approved", [])), [])
         a, b, c = st.columns(3)
         a.metric("👥 कुल छात्र", len(part))
@@ -1963,77 +1963,36 @@ def check_rows(df, groups, rules, approved, exempt):
     return marks
 
 
-def marked_excel(df, marks):
-    from openpyxl.styles import PatternFill
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False)
-        sheet = writer.sheets["Sheet1"]
-        for r, i in enumerate(df.index, 2):
-            for col, kind in marks[i].items():
-                if col in df.columns:
-                    sheet.cell(r, df.columns.get_loc(col) + 1).fill = PatternFill("solid", fgColor=MARK[kind][1])
-    return buf.getvalue()
-
-
-def check_page(level):
+def nep_panel(level):
+    """पुराना N3 (UG) / N4 (PG) पैनल, code जस का तस; data Master से।"""
     df = load()
-    pg = df["Degree"].map(is_pg).astype(bool)
-    df = df[(pg if level == "PG" else ~pg) & (df["Degree"] != "")]
     if df.empty:
-        return st.info(f"{level} का अभी कोई student नहीं है।")
-    for col in CHECK:
-        if col not in df.columns:
-            df = df.assign(**{col: ""})
-    saved = read_json("subject_rules.json")
-    rules, approved = saved.get("rules", {}), set(saved.get("approved", []))
-    groups = degree_groups(df)
+        return st.info("अभी कोई प्रवेश नहीं है।")
+    with open(__file__, encoding="utf-8") as f:
+        source = f.read()
+    part = source.split("#" + "=== N3N4 ===\n")[1]
+    offset = source[:source.index("#" + "=== N3N4 ===\n")].count("\n") + 1
+    code = compile("\n" * offset + part, __file__, "exec")
+    exec(code, {"__name__": "__main__", "MASTER": df, "IS_PG": is_pg, "LEVEL": level, "ADMIN": ss.user == "Master Admin"})
 
-    with st.expander("⚙️ विषय नियम व खाली की छूट"):
-        if level == "UG":
-            degree = st.selectbox("Degree", UG_DEGREES)
-            rows = df[groups[degree]]
-            picked = {}
-            for col, label in CHECK.items():
-                old = rules.get(degree, {}).get(col, [])
-                options = sorted((set(rows[col]) | set(old)) - {""})
-                picked[col] = st.multiselect(f"मान्य {label}", options, default=old, key=f"r{degree}{col}")
-            if st.button(f"🔒 {degree} के नियम लॉक करें", type="primary"):
-                write_json("subject_rules.json", rules={**rules, degree: picked})
-                done(f"{degree} के नियम save हो गए।")
-        skip = st.multiselect("इन columns का खाली होना ठीक है", ["Branch"] + list(CHECK),
-                              default=saved.get("exempt_" + level, list(CHECK) if level == "PG" else []), key="ex" + level)
-        if st.button("छूट Save करें"):
-            write_json("subject_rules.json", **{"exempt_" + level: skip})
-            done("छूट save हो गई।")
 
-    marks = check_rows(df, groups, rules, approved, saved.get("exempt_" + level, list(CHECK) if level == "PG" else []))
-    sets = {"all": list(df.index)}
-    for kind in MARK:
-        sets[kind] = [i for i in df.index if kind in marks[i].values()]
-    sets["good"] = [i for i in df.index if not marks[i]]
-    labels = {"all": "👥 सभी", "good": "🌿 सही", **{k: v[0] for k, v in MARK.items()}}
-    show = ss.get("show" + level, "all")
-    buttons([(k, f"{labels[k]} ({len(sets[k])})") for k in ("all", "good", "bad", "blank", "ok2")], show, "show" + level)
-
-    part = search(df.loc[sets[show]], "chk" + level)
-    cols = ["Application Number", "Student Name", "Degree", "Branch"] + list(CHECK)
-    body = ""
-    for n, (i, row) in enumerate(part.head(200).iterrows(), 1):
-        cells = "".join(f"<td class='{marks[i].get(c, '')}'>{html.escape(str(row[c])) or '—'}</td>" for c in cols)
-        body += f"<tr><td><i>{n}</i></td>{cells}</tr>"
-    head = "".join(f"<th>{CHECK.get(c, c)}</th>" for c in cols)
-    st.markdown(f"<div class='list'><table><thead><tr><th>#</th>{head}</tr></thead><tbody>{body}</tbody></table></div>", unsafe_allow_html=True)
-    st.caption(f"कुल {len(part)} रिकॉर्ड · स्क्रीन पर पहले {min(len(part), 200)} · लाल = गलत, नीला = खाली, हरा = मंज़ूर")
-    st.download_button(f"📥 रंगीन Excel ({len(part)})", marked_excel(part[cols], marks), f"{level}_check.xlsx", type="primary")
-
-    list_tools(part[cols])
-    wrong = {f"{df.at[i, 'Application Number']} · {df.at[i, 'Student Name']}": df.at[i, "Application Number"] for i in sets["bad"]}
-    if wrong:
-        chosen = st.multiselect("गलत विषय को सही मानना है तो student चुनें", list(wrong), key="ok" + level)
-        if st.button("✅ मंज़ूर करें", disabled=not chosen):
-            write_json("subject_rules.json", approved=sorted(approved | {wrong[c] for c in chosen}))
-            done(f"{len(chosen)} students मंज़ूर हुए।")
+def locked_rules():
+    """N3 में lock किए नियम Dashboard के रंगों में भी लगें।"""
+    rules = dict(read_json("subject_rules.json").get("rules", {}))
+    if not os.path.exists("nep_master_perma_db.db"):
+        return rules
+    try:
+        with contextlib.closing(sqlite3.connect("nep_master_perma_db.db")) as con:
+            row = con.execute("SELECT rules_json FROM locked_rules WHERE panel_prefix='ug_master'").fetchone()
+    except sqlite3.Error:
+        return rules
+    plain_name = lambda x: re.sub(r"[^a-z]", "", x.lower())
+    keys = {"minor": "Minor Subjects", "mdc": "MDC Subjects", "voc": "Vocational Subjects", "pw": "PW/Ap/CE Subjects"}
+    for degree, rule in (json.loads(row[0]) if row else {}).items():
+        match = next((d for d in UG_DEGREES if plain_name(d) == plain_name(degree)), None)
+        if match:
+            rules[match] = {keys[k]: v for k, v in rule.items() if k in keys}
+    return rules
 
 
 def page_download():
@@ -2416,7 +2375,7 @@ PAGES = {"नया प्रवेश": page_new, "Excel Upload": page_upload, 
          "Unique ID": lambda: page_number("Unique ID"), "Roll No.": lambda: page_number("Roll No."),
          "Enrollment No.": lambda: page_number("Enrollment No."), "Scholarship": page_scholarship,
          "Promotion": page_promotion, "CCE Marks": page_cce, "Result": page_result,
-         "Dashboard": page_dashboard, "UG Panel": lambda: check_page("UG"), "PG Panel": lambda: check_page("PG"), "Download": page_download, "Master Data": page_master,
+         "Dashboard": page_dashboard, "UG Panel": lambda: nep_panel("UG"), "PG Panel": lambda: nep_panel("PG"), "Download": page_download, "Master Data": page_master,
          "Subject Tools": page_subject, "Settings": page_settings, "Backup": page_backup}
 
 
@@ -2519,3 +2478,1033 @@ if "flash" in ss:
     st.success(ss.pop("flash"))
 ss["_list_no"] = 0
 PAGES[page]()
+st.stop()  # नीचे का हिस्सा सिर्फ़ UG/PG Panel के अंदर चलता है
+
+#=== N3N4 ===
+import datetime, hashlib, io, json, sqlite3
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+from openpyxl.styles import PatternFill, Border, Side, Font, Alignment
+from openpyxl.utils import get_column_letter
+
+is_admin_session = ADMIN
+panel_key = "p6" if ADMIN else "p3"
+st.session_state.setdefault("panel", "⚙️ 6. Admin Panel" if ADMIN else "🎓 3. UG Panel")
+
+conn = sqlite3.connect("nep_master_perma_db.db", check_same_thread=False)
+cursor = conn.cursor()
+
+# 1. अस्थायी स्टेजिंग स्टोरेज (Panel 1 से Upload होकर यहाँ आएगा)
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS raw_store (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        data_json TEXT
+    )
+""")
+
+# 2. परमानेंट स्टोरेज (Panel 2 से Approve होकर UG/PG यहाँ आएगा)
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS perma_store (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        data_json TEXT,
+        course_type TEXT
+    )
+""")
+
+# 3. परमानेंट नियम लॉकिंग स्टोरेज (पुरानी खराब टेबल को डिलीट करके नया बनाने का ऑटो-सिस्टम)
+try:
+    # चेक करना कि क्या टेबल सही है
+    cursor.execute("SELECT panel_prefix FROM locked_rules LIMIT 1")
+except sqlite3.OperationalError:
+    # अगर कोई भी गड़बड़ (जैसे कॉलम गायब होना) मिले, तो पुरानी टेबल हटा दें
+    cursor.execute("DROP TABLE IF EXISTS locked_rules")
+    conn.commit()
+
+# अब बिल्कुल सही और नए स्ट्रक्चर के साथ टेबल बनाएं
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS locked_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        panel_prefix TEXT UNIQUE,
+        rules_json TEXT
+    )
+""")
+conn.commit()
+
+# सुनिश्चित करें कि टेबल बनने के बाद डेटाबेस में बदलाव सुरक्षित (Commit) हो जाएं
+conn.commit()
+
+# 4. पैनल-वाइज पासवर्ड + हाइड/अनहाइड स्टोरेज (6 पैनल्स के लिए)
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS panel_auth (
+        panel_key TEXT PRIMARY KEY,
+        password TEXT,
+        hidden INTEGER DEFAULT 0
+    )
+""")
+conn.commit()
+
+# डिफ़ॉल्ट पासवर्ड (सिर्फ पहली बार, जब टेबल में डेटा न हो, तभी डाले जाएंगे)
+_default_panel_passwords = {
+    "p1": "op",       # पहले Operator का पासवर्ड
+    "p2": "p2pass",
+    "p3": "ug",       # पहले Teacher_UG का पासवर्ड
+    "p4": "pg",       # पहले Teacher_PG का पासवर्ड
+    "p5": "p5pass",
+    "p6": "psv123",   # पहले Admin का पासवर्ड
+}
+for _pk, _pw in _default_panel_passwords.items():
+    cursor.execute("INSERT OR IGNORE INTO panel_auth (panel_key, password, hidden) VALUES (?, ?, 0)", (_pk, _pw))
+conn.commit()
+
+# पैनल-की और उसके डिस्प्ले नाम की मैपिंग
+PANEL_KEY_TO_NAME = {
+    "p1": "📥 1. Entry / Upload Panel",
+    "p2": "💻 2. Work / Approve Panel",
+    "p3": "🎓 3. UG Panel",
+    "p4": "📜 4. PG Panel",
+    "p5": "📊 5. Dashboard / Counter Panel",
+    "p6": "⚙️ 6. Admin Panel",
+}
+PANEL_NAME_TO_KEY = {v: k for k, v in PANEL_KEY_TO_NAME.items()}
+
+def get_panel_password(panel_key):
+    cursor.execute("SELECT password FROM panel_auth WHERE panel_key = ?", (panel_key,))
+    row = cursor.fetchone()
+    return row[0] if row else None
+
+def is_panel_hidden(panel_key):
+    cursor.execute("SELECT hidden FROM panel_auth WHERE panel_key = ?", (panel_key,))
+    row = cursor.fetchone()
+    return bool(row[0]) if row else False
+
+def set_panel_password(panel_key, new_password):
+    cursor.execute("UPDATE panel_auth SET password = ? WHERE panel_key = ?", (new_password, panel_key))
+    conn.commit()
+
+def set_panel_hidden(panel_key, hidden_flag):
+    cursor.execute("UPDATE panel_auth SET hidden = ? WHERE panel_key = ?", (1 if hidden_flag else 0, panel_key))
+    conn.commit()
+
+# 5b. ✅ सब्जेक्ट अप्रूवल स्टोरेज (Panel 3/4 में "गलत विषय" को मैन्युअली Approve करने के लिए)
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS subject_approvals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_key TEXT,
+        panel_prefix TEXT,
+        approved_by TEXT,
+        approved_at TEXT,
+        UNIQUE(student_key, panel_prefix)
+    )
+""")
+conn.commit()
+
+# 5. ऐप सेटिंग्स स्टोरेज (Login टाइटल + लोगो — सिर्फ Admin बदल सकता है)
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS app_settings (
+        setting_key TEXT PRIMARY KEY,
+        setting_value TEXT
+    )
+""")
+conn.commit()
+
+
+def is_panel_hidden(panel_key):
+    cursor.execute("SELECT hidden FROM panel_auth WHERE panel_key = ?", (panel_key,))
+    row = cursor.fetchone()
+    return bool(row[0]) if row else False
+
+
+def get_app_setting(key, default=None):
+    cursor.execute("SELECT setting_value FROM app_settings WHERE setting_key = ?", (key,))
+    row = cursor.fetchone()
+    return row[0] if row and row[0] is not None else default
+
+
+def set_app_setting(key, value):
+    cursor.execute("""
+        INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+        ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+    """, (key, value))
+    conn.commit()
+
+
+def find_student_key_col(df):
+    """छात्र की पहचान के लिए सबसे उपयुक्त कॉलम ढूंढना (Roll/Enrollment/Name)"""
+    priority_keywords = ['roll', 'enrollment', 'enroll', 'admission', 'regn', 'registration', 'uid', 'scholar']
+    for kw in priority_keywords:
+        col = next((c for c in df.columns if kw in c.lower()), None)
+        if col:
+            return col
+    return next((c for c in df.columns if 'name' in c.lower()), None)
+
+
+def get_student_key(row, position, key_col):
+    """हर छात्र के लिए एक यूनीक 'key' बनाना (approvals स्टोर करने के लिए)"""
+    if key_col and key_col in row.index and not pd.isna(row[key_col]) and str(row[key_col]).strip():
+        return str(row[key_col]).strip()
+    return f"row-{position}"
+
+
+def get_approval(student_key, prefix):
+    cursor.execute(
+        "SELECT approved_by, approved_at FROM subject_approvals WHERE student_key = ? AND panel_prefix = ?",
+        (student_key, prefix)
+    )
+    return cursor.fetchone()
+
+
+def add_approval(student_key, prefix, approved_by):
+    cursor.execute("""
+        INSERT INTO subject_approvals (student_key, panel_prefix, approved_by, approved_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(student_key, panel_prefix) DO UPDATE SET
+            approved_by = excluded.approved_by, approved_at = excluded.approved_at
+    """, (student_key, prefix, approved_by, datetime.datetime.now().strftime("%d-%m-%Y %H:%M")))
+    conn.commit()
+
+
+def remove_approval(student_key, prefix):
+    cursor.execute("DELETE FROM subject_approvals WHERE student_key = ? AND panel_prefix = ?", (student_key, prefix))
+    conn.commit()
+
+
+def get_all_approvals(prefix):
+    cursor.execute(
+        "SELECT student_key, approved_by, approved_at FROM subject_approvals WHERE panel_prefix = ? ORDER BY approved_at DESC",
+        (prefix,)
+    )
+    return cursor.fetchall()
+
+
+def render_print_button(df, title, button_label="🖨️ इस लिस्ट को A4 पर प्रिंट करें", key_suffix="", orientation="portrait"):
+    """दिए गए DataFrame को A4-साइज़ प्रिंट-फ्रेंडली फॉर्मेट में एक नई विंडो में खोलकर सीधे प्रिंट डायलॉग खोलता है।
+    orientation: 'portrait' या 'landscape' — यह तय करता है कि प्रिंट पेज सीधा (खड़ा) रहेगा या आड़ा।"""
+    orientation = "landscape" if str(orientation).lower().startswith("land") else "portrait"
+    _pdf = df.copy()
+    if "क्र.सं." not in _pdf.columns and "क्र." not in _pdf.columns:
+        _pdf.insert(0, "क्र.", range(1, len(_pdf) + 1))
+    table_html = _pdf.to_html(index=False, escape=True, border=0)
+    _orient_txt = "लैंडस्केप" if orientation == "landscape" else "पोर्ट्रेट"
+    full_html = f"""
+    <html>
+    <head>
+    <meta charset="utf-8">
+    <title>{title}</title>
+    <style>
+        @page {{ size: A4 {orientation}; margin: 14mm; }}
+        * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a1a; }}
+        .hdr {{ text-align: center; border-bottom: 3px solid #1a3c6e; padding-bottom: 8px; margin-bottom: 12px; }}
+        h2 {{ color: #1a3c6e; margin: 0 0 4px 0; font-size: 20px; letter-spacing: -.2px; }}
+        p.meta {{ color: #55607a; font-size: 12px; margin: 0; }}
+        p.meta b {{ color: #1a3c6e; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1px solid #9db0d3; }}
+        thead {{ display: table-header-group; }}
+        tr {{ page-break-inside: avoid; }}
+        th, td {{ border: 1px solid #c3cee6; padding: 6px 8px; font-size: 12px; text-align: left; word-break: break-word; }}
+        th {{ background-color: #1a3c6e; color: #ffffff; font-weight: 700; border-color: #1a3c6e; }}
+        tbody tr:nth-child(even) {{ background-color: #f1f5fc; }}
+        td:first-child, th:first-child {{ text-align: center; width: 4%; }}
+        .foot {{ margin-top: 10px; font-size: 11.5px; color: #55607a; text-align: right; }}
+    </style>
+    </head>
+    <body>
+        <div class="hdr">
+            <h2>{title}</h2>
+            <p class="meta">तारीख़: {datetime.datetime.now().strftime('%d-%m-%Y %H:%M')} &nbsp;|&nbsp; पेज: A4 ({_orient_txt}) &nbsp;|&nbsp; <b>कुल रिकॉर्ड: {len(_pdf)}</b></p>
+        </div>
+        {table_html}
+        <div class="foot">— लिस्ट समाप्त • कुल {len(_pdf)} रिकॉर्ड —</div>
+    </body>
+    </html>
+    """
+    escaped_json = json.dumps(full_html)
+    btn_html = f"""
+    <style>
+        body {{ margin: 0; padding: 4px 2px; background: transparent; }}
+        .pbtn {{
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            background: linear-gradient(135deg, #1a73e8, #5b4bdb);
+            color: #ffffff; border: none; border-radius: 12px;
+            padding: 11px 22px; min-height: 44px; box-sizing: border-box;
+            font-family: 'Segoe UI', 'Trebuchet MS', sans-serif;
+            font-weight: 700; font-size: 14.5px; letter-spacing: .2px;
+            cursor: pointer;
+            box-shadow: 0 5px 16px rgba(91, 75, 219, .35);
+            transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+        }}
+        .pbtn:hover {{ transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 10px 22px rgba(91, 75, 219, .42); }}
+        .pbtn:active {{ transform: translateY(0) scale(.98); box-shadow: 0 1px 4px rgba(0,0,0,.2); }}
+        .pbtn:focus-visible {{ outline: 3px solid rgba(26, 115, 232, .35); outline-offset: 2px; }}
+    </style>
+    <button id="printBtn_{key_suffix}" class="pbtn">
+        {button_label}
+    </button>
+    <script>
+        document.getElementById("printBtn_{key_suffix}").onclick = function() {{
+            var content = {escaped_json};
+            var w = window.open('', '_blank');
+            w.document.write(content);
+            w.document.close();
+            w.focus();
+            setTimeout(function() {{ w.print(); }}, 300);
+        }};
+    </script>
+    """
+    components.html(btn_html, height=64)
+
+
+PG_ROUTE_KEYWORDS = ["ma", "msc", "mcom", "mba", "mca", "post grad", "pg", "grad", "llm", "mtech"]
+
+
+UG_ALLOWED_KEYWORDS = ["ba", "bsc", "bcom", "bhsc", "bba", "bca", "computer"]
+
+
+def is_pg_route_value(v):
+    val = str(v).lower().replace(".", "").replace(" ", "").strip()
+    return any(k in val for k in PG_ROUTE_KEYWORDS)
+
+
+def _norm_blank_label(v):
+    s_ = "" if pd.isna(v) else str(v).strip()
+    return s_ if (s_ and s_.lower() != "nan") else "(खाली/Blank)"
+
+
+def detect_deg_branch_cols(df):
+    """डिग्री और ब्रांच कॉलम पहचानना (Minor/MDC/Voc/PW वाले कॉलम को ब्रांच न मानना)।"""
+    skip_kw = ['minor', 'mdc', 'voc', 'skill', 'pw', 'project']
+    cols = list(df.columns)
+    deg = next((c for c in cols if any(k in str(c).lower() for k in ['deg', 'course', 'class'])), None)
+    br = None
+    for kws in (['branch', 'stream'], ['subject']):
+        br = next((c for c in cols if c != deg and any(k in str(c).lower() for k in kws)
+                   and not any(k in str(c).lower() for k in skip_kw)), None)
+        if br is not None:
+            break
+    return deg, br
+
+
+def get_blank_exempt_pairs(prefix=None):
+    """सेव की हुई (डिग्री, ब्रांच) जोड़ियाँ। prefix=None हो तो UG + PG दोनों की मिलाकर।"""
+    pairs = set()
+    for pf in ([prefix] if prefix else ["ug", "pg"]):
+        raw = get_app_setting(f"blank_exempt_{pf}", "[]")
+        try:
+            for item in json.loads(raw):
+                if isinstance(item, (list, tuple)) and len(item) == 2:
+                    pairs.add((str(item[0]), str(item[1])))
+        except Exception:
+            pass
+    return pairs
+
+
+def set_blank_exempt_pairs(prefix, pairs):
+    set_app_setting(f"blank_exempt_{prefix}", json.dumps(sorted([list(p) for p in pairs]), ensure_ascii=False))
+
+
+def blank_exempt_mask(df, prefix=None):
+    """हर रो के लिए True/False: क्या इस रो की डिग्री+ब्रांच 'खाली-छूट' में है (तो Minor..PW का खाली नीला नहीं होगा)।"""
+    n = len(df)
+    pairs = get_blank_exempt_pairs(prefix)
+    if n == 0 or not pairs:
+        return pd.Series([False] * n, index=df.index)
+    dc, bc = detect_deg_branch_cols(df)
+    deg_lbl = df[dc].map(_norm_blank_label) if dc else pd.Series(["—"] * n, index=df.index)
+    br_lbl = df[bc].map(_norm_blank_label) if bc else pd.Series(["—"] * n, index=df.index)
+    return pd.Series([(d, b) in pairs for d, b in zip(deg_lbl, br_lbl)], index=df.index)
+
+
+def generate_colored_excel_bytes(df_filtered, deg_col, br_col, minor_col_found, mdc_col_found, voc_col_found, pw_col_found, master_rules=None, sheet_name="Verified_Data", approved_keys=None, key_col=None, prefix=None):
+    """
+    🔧 रीयूज़ेबल फ़ंक्शन: किसी भी DataFrame को रंगीन (🔴 गलत / 🔵 खाली / 🟢 Approved) Excel bytes में बदलता है।
+    Panel 3/4 और Admin Panel — दोनों जगह इसी फ़ंक्शन का इस्तेमाल होता है, ताकि रंग-कोडिंग हमेशा एक जैसी रहे।
+    approved_keys: उन छात्रों की student_key की list/set, जिन्हें गलत विषय होने के बावजूद Approve किया जा चुका है (उन्हें लाल नहीं, हरा दिखाया जाएगा)।
+    """
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        df_filtered.to_excel(writer, index=False, sheet_name=sheet_name)
+        workbook = writer.book
+        worksheet = writer.sheets[sheet_name]
+
+        blue_fill = PatternFill(start_color="D1ECF1", end_color="D1ECF1", fill_type="solid")   # ब्लैंक = नीला
+        red_fill = PatternFill(start_color="F8D7DA", end_color="F8D7DA", fill_type="solid")     # गलत = लाल
+        green_fill = PatternFill(start_color="D4EDDA", end_color="D4EDDA", fill_type="solid")   # Approved = हरा
+        thin_border = Border(left=Side(style='thin', color='CCCCCC'), right=Side(style='thin', color='CCCCCC'),
+                             top=Side(style='thin', color='CCCCCC'), bottom=Side(style='thin', color='CCCCCC'))
+
+        targets_xl = {minor_col_found: 'minor', mdc_col_found: 'mdc', voc_col_found: 'voc', pw_col_found: 'pw'}
+        approved_keys = approved_keys or set()
+        _exempt_list = blank_exempt_mask(df_filtered, prefix).tolist()   # ⚪ खाली-छूट वाली डिग्री+ब्रांच
+
+        for idx, (_, row) in enumerate(df_filtered.iterrows()):
+            row_num = idx + 2  # एक्सेल डेटा रो
+
+            deg_part = str(row[deg_col]) if deg_col and deg_col in df_filtered.columns else ""
+            br_part = str(row[br_col]) if br_col and br_col in df_filtered.columns else ""
+            student_deg = (deg_part + " " + br_part).lower().replace(".", "").replace(" ", "").strip()
+
+            is_row_approved = get_student_key(row, idx, key_col) in approved_keys
+
+            matched_key = "Default"
+            if master_rules:
+                sorted_keys = sorted(master_rules.keys(), key=len, reverse=True)
+                for rule_key in sorted_keys:
+                    rule_words = [w.lower().replace(".", "").strip() for w in rule_key.split() if w.strip()]
+                    if rule_words and all(w in student_deg for w in rule_words):
+                        matched_key = rule_key
+                        break
+            c_rule = master_rules.get(matched_key, {"minor": [], "mdc": [], "voc": [], "pw": []}) if master_rules else {"minor": [], "mdc": [], "voc": [], "pw": []}
+
+            for col_idx, col_name in enumerate(df_filtered.columns, start=1):
+                cell = worksheet.cell(row=row_num, column=col_idx)
+                val = row[col_name]
+
+                if col_name == br_col:
+                    if pd.isna(val) or str(val).strip() == "":
+                        cell.fill = blue_fill
+                        cell.border = thin_border
+                    continue
+
+                if col_name in targets_xl:
+                    rule_key = targets_xl[col_name]
+
+                    if pd.isna(val) or str(val).strip() == "":
+                        if not _exempt_list[idx]:
+                            cell.fill = blue_fill
+                            cell.border = thin_border
+                    else:
+                        val_clean = str(val).strip().lower().replace(".", "").replace(" ", "")
+                        valid_list = c_rule.get(rule_key, [])
+                        valid_set = {str(x).strip().lower().replace(".", "").replace(" ", "") for x in valid_list}
+
+                        if valid_set and (val_clean not in valid_set):
+                            cell.fill = green_fill if is_row_approved else red_fill
+                            cell.border = thin_border
+
+    return output.getvalue()
+
+
+def process_panel_validation(df_panel, prefix, allowed_degrees, master_rules=None):
+    deg_col = next((c for c in df_panel.columns if any(k in c.lower() for k in ['deg', 'course', 'class'])), df_panel.columns[0])
+    br_col = next((c for c in df_panel.columns if any(k in c.lower() for k in ['branch', 'stream', 'subject'])), df_panel.columns[0])
+    
+    def check_degree(val):
+        v = str(val).lower().replace(".", "").replace(" ", "").strip()
+        return any(d in v for d in allowed_degrees)
+        
+    df_filtered = df_panel[df_panel[deg_col].apply(check_degree)].reset_index(drop=True)
+    
+    if df_filtered.empty:
+        st.warning(f"⚠️ {prefix.upper()} पैनल के लिए कोई उपयुक्त डेटा (मैचिंग डिग्री) नहीं मिला।")
+        return
+
+    minor_col_found = next((c for c in df_filtered.columns if 'minor' in c.lower()), None)
+    mdc_col_found = next((c for c in df_filtered.columns if 'mdc' in c.lower()), None)
+    voc_col_found = next((c for c in df_filtered.columns if 'voc' in c.lower() or 'skill' in c.lower()), None)
+    pw_col_found = next((c for c in df_filtered.columns if any(k in c.lower() for k in ['pw', 'project', 'ce'])), None)
+
+    # छात्र की पहचान के लिए कॉलम (Roll/Enrollment/Name) — Approve सिस्टम के लिए ज़रूरी
+    key_col = find_student_key_col(df_filtered)
+    targets = {minor_col_found: 'minor', mdc_col_found: 'mdc', voc_col_found: 'voc', pw_col_found: 'pw'}
+
+    # --- 🔎 हर रो के लिए मिसमैच वाले कॉलम निकालने का साझा फ़ंक्शन ---
+    # (लाइव टेबल कलरिंग और नीचे की "Approve" लिस्ट — दोनों जगह इसी लॉजिक का इस्तेमाल होता है)
+    def compute_row_mismatches(row):
+        # 🔧 फिक्स: Degree column + Branch column दोनों को मिलाकर चेक करना
+        # (Biotechnology / Commerce Computer जैसी ब्रांच अक्सर अलग Branch column में होती है, Degree column में नहीं)
+        deg_part = str(row[deg_col]) if deg_col else ""
+        br_part = str(row[br_col]) if br_col else ""
+        student_deg = (deg_part + " " + br_part).lower().replace(".", "").replace(" ", "").strip()
+
+        matched_key = "Default"
+        if master_rules:
+            sorted_keys = sorted(master_rules.keys(), key=len, reverse=True)
+            for rule_key in sorted_keys:
+                # 🔧 फिक्स: पूरा नाम एक साथ ढूंढने के बजाय हर word अलग-अलग ढूंढना
+                # (जैसे "B.Com. Computer" -> "bcom" और "computer" दोनों कहीं भी मिलने चाहिए)
+                rule_words = [w.lower().replace(".", "").strip() for w in rule_key.split() if w.strip()]
+                if rule_words and all(w in student_deg for w in rule_words):
+                    matched_key = rule_key
+                    break
+
+        c_rule = master_rules.get(matched_key, {"minor": [], "mdc": [], "voc": [], "pw": []}) if master_rules else {"minor": [], "mdc": [], "voc": [], "pw": []}
+
+        mismatched_cols = []
+        for col_name, rule_key in targets.items():
+            if col_name and col_name in df_filtered.columns:
+                val = row[col_name]
+                if not (pd.isna(val) or str(val).strip() == ""):
+                    val_clean = str(val).strip().lower().replace(".", "").replace(" ", "")
+                    valid_list = c_rule.get(rule_key, [])
+                    valid_set = {str(x).strip().lower().replace(".", "").replace(" ", "") for x in valid_list}
+                    if valid_set and (val_clean not in valid_set):
+                        mismatched_cols.append(col_name)
+        return mismatched_cols
+
+    # ⚪ खाली-छूट वाली डिग्री+ब्रांच की रो (इनमें Minor/MDC/Voc/PW खाली होने पर नीला नहीं होगा)
+    _exempt_arr = blank_exempt_mask(df_filtered, prefix).tolist()
+
+    # --- 🖥️ लाइव वैरिफिकेशन स्टाइलर फ़ंक्शन (स्क्रीन ग्रिड के लिए फिक्स) ---
+    def cell_styler(dataframe):
+        s_df = pd.DataFrame('', index=dataframe.index, columns=dataframe.columns)
+
+        for position, (index, row) in enumerate(dataframe.iterrows()):
+            # ब्रांच की खाली चेकिंग
+            if br_col and br_col in dataframe.columns:
+                b_val = row[br_col]
+                if pd.isna(b_val) or str(b_val).strip() == "":
+                    s_df.at[index, br_col] = 'background-color: #d1ecf1; color: #0c5460; font-weight: bold; border: 1px solid #17a2b8;'
+
+            student_key = get_student_key(row, position, key_col)
+            approval = get_approval(student_key, prefix)
+            mismatched_cols = compute_row_mismatches(row)
+
+            # स्क्रीन पर नियमों के अनुसार सटीक लाइव कलर कोडिंग
+            for col_name in targets:
+                if col_name and col_name in dataframe.columns:
+                    val = row[col_name]
+                    # 🔵 स्थिति 1: अगर पूरी तरह से ब्लैंक है तो नीला करें (खाली-छूट वाली डिग्री+ब्रांच को छोड़कर)
+                    if (pd.isna(val) or str(val).strip() == "") and not _exempt_arr[position]:
+                        s_df.at[index, col_name] = 'background-color: #d1ecf1; color: #0c5460; font-weight: bold; border: 1px solid #17a2b8;'
+
+            # 🔴 गलत विषय → लाल | ✅ अगर पहले से Approve हो चुका है → हरा (अब गलत नहीं माना जाएगा)
+            for col_name in mismatched_cols:
+                if approval:
+                    s_df.at[index, col_name] = 'background-color: #d4edda; color: #155724; font-weight: bold; border: 2px solid #28a745;'
+                else:
+                    s_df.at[index, col_name] = 'background-color: #f8d7da; color: #721c24; font-weight: bold; border: 2px solid red;'
+        return s_df
+
+    # =====================================================================
+    # ⚪ खाली-छूट सेटिंग: यहाँ बताएँ कि किस डिग्री + ब्रांच में Minor / MDC / Voc / PW खाली ही रहते हैं
+    # =====================================================================
+    _ex_dc, _ex_bc = detect_deg_branch_cols(df_filtered)
+    _ex_deg = df_filtered[_ex_dc].map(_norm_blank_label) if _ex_dc else pd.Series(["—"] * len(df_filtered), index=df_filtered.index)
+    _ex_br = df_filtered[_ex_bc].map(_norm_blank_label) if _ex_bc else pd.Series(["—"] * len(df_filtered), index=df_filtered.index)
+    _saved_pairs = get_blank_exempt_pairs(prefix)
+    _all_pairs = sorted(set(zip(_ex_deg, _ex_br)) | _saved_pairs)
+    _pair_label = lambda pr: f"{pr[0]} → {pr[1]}"
+    _label_to_pair = {_pair_label(pr): pr for pr in _all_pairs}
+    _ex_opts = list(_label_to_pair.keys())
+    _ex_sig = hashlib.md5("|".join(_ex_opts).encode("utf-8")).hexdigest()[:8]
+
+    with st.expander(f"⚪ खाली-छूट सेटिंग — जिन डिग्री + ब्रांच में Minor/MDC/Voc/PW खाली ही रहते हैं ({len(_saved_pairs)} चुनी हुई)"):
+        st.caption("यहाँ चुनी गई डिग्री + ब्रांच में Minor, MDC, Voc और PW खाली होने पर 🔵 नीला रंग नहीं लगेगा, और खाली-गिनती में भी नहीं जुड़ेगा (टेबल, Excel डाउनलोड, खाली-सूची और डैशबोर्ड — सब जगह)। अगर उनमें कोई विषय भरा हो तो वह पहले की तरह जाँचा जाएगा।")
+        _ex_sel = st.multiselect(
+            "इन डिग्री + ब्रांच में खाली सेल नीला न हो:",
+            options=_ex_opts,
+            default=[_pair_label(pr) for pr in sorted(_saved_pairs)],
+            key=f"blank_exempt_sel_{prefix}_{_ex_sig}"
+        )
+        if st.button("💾 खाली-छूट सेव करें", key=f"blank_exempt_save_{prefix}"):
+            set_blank_exempt_pairs(prefix, {_label_to_pair[l_] for l_ in _ex_sel})
+            st.success("🎉 खाली-छूट सेव हो गई! अब चुनी हुई डिग्री+ब्रांच में खाली सेल नीले नहीं दिखेंगे।")
+            st.rerun()
+
+    st.subheader(f"📊 लाइव वैरिफाइड {prefix.upper()} डेटा टेबल")
+    st.caption("🔵 नीला सेल = डेटा गायब है | 🔴 लाल सेल = गलत विषय (मास्टर गाइडलाइन से मिसमैच) | 🟢 हरा सेल = Approved (मान्य किया गया, अब गलत नहीं गिना जाएगा)")
+    
+    # स्क्रीन पर सीरियल नंबर 1 से शुरू करना
+    df_filtered.index = range(1, len(df_filtered) + 1)
+    st.dataframe(df_filtered.style.apply(cell_styler, axis=None), height=500, use_container_width=True)
+
+    # approved_keys सेट पहले से निकाल लेना ताकि एक्सेल डाउनलोड और नीचे की लिस्ट दोनों इस्तेमाल कर सकें
+    all_approvals_now = get_all_approvals(prefix)
+    approved_keys_set = {a[0] for a in all_approvals_now}
+
+    # --- 🚨 📥 रंगीन एक्सेल डाउनलोड (अब शेयर्ड फ़ंक्शन का इस्तेमाल कर रहा है) 🚨 ---
+    processed_data = generate_colored_excel_bytes(
+        df_filtered, deg_col, br_col, minor_col_found, mdc_col_found, voc_col_found, pw_col_found,
+        master_rules=master_rules, sheet_name="Verified_Data", approved_keys=approved_keys_set, key_col=key_col,
+        prefix=prefix
+    )
+    st.download_button(
+        label=f"📥 रंगीन (🔴/🔵/🟢) {prefix.upper()} डेटा एक्सेल डाउनलोड करें",
+        data=processed_data,
+        file_name=f"Verified_{prefix.upper()}_Colored_Data.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key=f"download_validated_excel_{prefix}"
+    )
+
+    # =====================================================================
+    # 🔵 खाली (Blank) डेटा — किस डिग्री + ब्रांच में क्या खाली है
+    # =====================================================================
+    st.divider()
+    st.subheader("🔵 खाली (Blank) डेटा — किस डिग्री + ब्रांच में")
+    st.caption("यहाँ दिखता है कि किस डिग्री + ब्रांच में कौन सा कॉलम खाली (🔵) है और कितने छात्रों का। जाँचने वाले कॉलम नीचे के बॉक्स से बदल भी सकते हैं (PG में जहाँ Minor/MDC जैसे कॉलम नहीं होते, वहाँ अपनी पसंद के कॉलम चुनें)।")
+
+    _skip_kw = ['minor', 'mdc', 'voc', 'skill', 'pw', 'project']
+    _bl_deg = deg_col if (deg_col and deg_col in df_filtered.columns) else None
+    _bl_br = None
+    for _kws in (['branch', 'stream'], ['subject']):
+        _bl_br = next((c for c in df_filtered.columns if c != _bl_deg
+                       and any(k in str(c).lower() for k in _kws)
+                       and not any(k in str(c).lower() for k in _skip_kw)), None)
+        if _bl_br is not None:
+            break
+
+    _bl_default = [c for c in (minor_col_found, mdc_col_found, voc_col_found, pw_col_found) if c]
+    if _bl_br is not None and _bl_br not in _bl_default:
+        _bl_default.append(_bl_br)
+
+    # कॉलम-सूची बदलने पर (नई फ़ाइल) चुनाव अपने-आप नए सिरे से शुरू हो, इसलिए key में कॉलमों की पहचान जोड़ी है
+    _bl_sig = hashlib.md5("|".join(map(str, df_filtered.columns)).encode("utf-8")).hexdigest()[:8]
+    _bl_key = f"blank_cols_{prefix}_{_bl_sig}"
+    if _bl_key not in st.session_state:
+        st.session_state[_bl_key] = _bl_default
+
+    st.multiselect(
+        "🔎 किन कॉलम में खाली जाँचना है:",
+        options=list(df_filtered.columns),
+        key=_bl_key
+    )
+    _bl_cols = [c for c in st.session_state[_bl_key] if c in df_filtered.columns]
+
+    if not _bl_cols:
+        st.info("ℹ️ ऊपर के बॉक्स से कम से कम एक कॉलम चुनें, फिर खाली डेटा की सूची यहाँ दिखेगी।")
+    else:
+        def _bl_clean(series):
+            s_ = series.astype(str).str.strip()
+            return s_.mask(series.isna() | (s_ == "") | (s_.str.lower() == "nan"), "(खाली/Blank)")
+
+        _work = df_filtered.copy()
+        _work["Degree (डिग्री)"] = _bl_clean(_work[_bl_deg]) if _bl_deg else "—"
+        _work["Branch (ब्रांच)"] = _bl_clean(_work[_bl_br]) if _bl_br else "—"
+        _ex_s = pd.Series(_exempt_arr, index=_work.index)
+        _cat_set = {c_ for c_ in (minor_col_found, mdc_col_found, voc_col_found, pw_col_found) if c_}
+        for _c in _bl_cols:
+            _fl = _work[_c].isna() | (_work[_c].astype(str).str.strip() == "")
+            if _c in _cat_set:
+                _fl = _fl & ~_ex_s          # ⚪ खाली-छूट वाली डिग्री+ब्रांच में Minor..PW का खाली नहीं गिनना
+            _work[f"__b__{_c}"] = _fl
+        _flag_cols = [f"__b__{_c}" for _c in _bl_cols]
+        _work["__any__"] = _work[_flag_cols].any(axis=1)
+        if int(_ex_s.sum()) > 0:
+            st.caption(f"⚪ खाली-छूट वाली डिग्री+ब्रांच के {int(_ex_s.sum())} छात्रों के Minor/MDC/Voc/PW यहाँ गिने नहीं गए (सेटिंग ऊपर 'खाली-छूट सेटिंग' में है)।")
+
+        _agg = {"कुल छात्र (Total)": ("__any__", "size"), "🔵 खाली वाले छात्र": ("__any__", "sum")}
+        for _c in _bl_cols:
+            _agg[f"🔵 {_c}"] = (f"__b__{_c}", "sum")
+        _bl_summary = _work.groupby(["Degree (डिग्री)", "Branch (ब्रांच)"]).agg(**_agg).reset_index()
+        for _c in ["🔵 खाली वाले छात्र"] + [f"🔵 {_c}" for _c in _bl_cols]:
+            _bl_summary[_c] = _bl_summary[_c].astype(int)
+
+        def _bl_reason(r):
+            _parts = [f"{_c}: {int(r[f'🔵 {_c}'])} छात्र" for _c in _bl_cols if r[f"🔵 {_c}"] > 0]
+            return ("🔵 खाली → " + " ; ".join(_parts)) if _parts else ""
+        _bl_summary["📝 कारण (Reason)"] = _bl_summary.apply(_bl_reason, axis=1)
+
+        _total_combos = len(_bl_summary)
+        _blank_combos = int((_bl_summary["🔵 खाली वाले छात्र"] > 0).sum())
+        _blank_students = int(_work["__any__"].sum())
+        _blank_cells = int(sum(_work[f].sum() for f in _flag_cols))
+
+        bm1, bm2, bm3, bm4 = st.columns(4)
+        with bm1:
+            st.metric("🎓 कुल डिग्री+ब्रांच", _total_combos)
+        with bm2:
+            st.metric("🔵 खाली वाली डिग्री+ब्रांच", _blank_combos)
+        with bm3:
+            st.metric("👥 खाली वाले छात्र", _blank_students)
+        with bm4:
+            st.metric("🔵 कुल खाली सेल", _blank_cells)
+
+        if _blank_cells == 0:
+            st.success("✅ चुने गए कॉलम में कोई भी खाली डेटा नहीं मिला।")
+        else:
+            _show_all_bl = st.checkbox("बिना खाली वाली डिग्री+ब्रांच भी दिखाएँ", value=False, key=f"blank_show_all_{prefix}")
+            _bl_show = _bl_summary if _show_all_bl else _bl_summary[_bl_summary["🔵 खाली वाले छात्र"] > 0]
+            _bl_show = _bl_show.sort_values(["🔵 खाली वाले छात्र", "Degree (डिग्री)"], ascending=[False, True]).reset_index(drop=True)
+
+            _bl_blue = 'background-color: #d1ecf1; color: #0c5460; font-weight: bold; border: 2px solid #17a2b8;'
+            _bl_blue_cols = [c for c in _bl_show.columns if "🔵" in c]
+
+            def _bl_styler(row):
+                _any_b = any(row[c] > 0 for c in _bl_blue_cols)
+                out = []
+                for c in row.index:
+                    if c in _bl_blue_cols and row[c] > 0:
+                        out.append(_bl_blue)
+                    elif c == "📝 कारण (Reason)" and row[c] and _any_b:
+                        out.append(_bl_blue)
+                    else:
+                        out.append("")
+                return out
+
+            st.dataframe(
+                _bl_show.style.apply(_bl_styler, axis=1),
+                hide_index=True,
+                use_container_width=True,
+                height=min(38 * (len(_bl_show) + 1) + 3, 650),
+                column_config={"📝 कारण (Reason)": st.column_config.TextColumn(width=500)}
+            )
+
+            _bd1, _bd2 = st.columns(2)
+            with _bd1:
+                st.download_button(
+                    label="📥 खाली-डेटा सूची CSV में डाउनलोड करें",
+                    data=_bl_show.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"{prefix.upper()}_Blank_Degree_Branch_Report.csv",
+                    mime="text/csv",
+                    key=f"blank_dl_csv_{prefix}",
+                    use_container_width=True
+                )
+            with _bd2:
+                st.download_button(
+                    label="📊 खाली-डेटा सूची Excel (XLSX) में डाउनलोड करें",
+                    data=generate_summary_excel_bytes(_bl_show, sheet_name=f"{prefix.upper()}_Blank"),
+                    file_name=f"{prefix.upper()}_Blank_Degree_Branch_Report.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"blank_dl_xlsx_{prefix}",
+                    use_container_width=True
+                )
+
+            # 👨‍🎓 छात्र-वार सूची (ताकि सीधे पता चले कि किस छात्र का कौन सा कॉलम भरना है)
+            _bl_rows = _work[_work["__any__"]]
+            with st.expander(f"👨‍🎓 छात्र-वार खाली सूची ({len(_bl_rows)} छात्र)"):
+                _stu = pd.DataFrame({"टेबल में रो नं.": _bl_rows.index})
+                if key_col and key_col in _bl_rows.columns:
+                    _stu["छात्र (Key)"] = _bl_rows[key_col].astype(str).values
+                _stu["Degree (डिग्री)"] = _bl_rows["Degree (डिग्री)"].values
+                _stu["Branch (ब्रांच)"] = _bl_rows["Branch (ब्रांच)"].values
+                _stu["🔵 खाली कॉलम"] = _bl_rows.apply(
+                    lambda r: ", ".join(_c for _c in _bl_cols if r[f"__b__{_c}"]), axis=1
+                ).values
+                st.dataframe(_stu, hide_index=True, use_container_width=True, height=min(38 * (len(_stu) + 1) + 3, 500))
+
+
+    # =====================================================================
+    # ✅ "गलत विषय" Approve करने का सिस्टम
+    # =====================================================================
+    st.divider()
+    st.subheader("🛠️ गलत विषय Approve करें")
+    st.caption("अगर किसी छात्र का विषय मास्टर गाइडलाइन से मैच नहीं हो रहा लेकिन वह सही है, तो यहाँ से उसे Approve करें — फिर वह टेबल में लाल नहीं, हरा (✅ Approved) दिखेगा।")
+
+    pending_students = []
+    for position, (index, row) in enumerate(df_filtered.iterrows()):
+        mismatched_cols = compute_row_mismatches(row)
+        if mismatched_cols:
+            student_key = get_student_key(row, position, key_col)
+            if not get_approval(student_key, prefix):
+                pending_students.append((index, row, student_key, mismatched_cols))
+
+    if not pending_students:
+        st.info("✅ फिलहाल कोई भी 'गलत विषय' वाला छात्र Approve होने के लिए बाकी नहीं है।")
+    else:
+        for index, row, student_key, mismatched_cols in pending_students:
+            name_display = str(row[key_col]) if key_col and key_col in df_filtered.columns else f"रो #{index}"
+            with st.expander(f"⚠️ {name_display} — गलत कॉलम: {', '.join(mismatched_cols)}"):
+                st.write({c: row[c] for c in mismatched_cols})
+                appr_col1, appr_col2 = st.columns([2, 1])
+                with appr_col1:
+                    approver_role = st.selectbox(
+                        "किसने Approve किया?",
+                        ["Nodal", "Student", "Principal"],
+                        key=f"approver_role_{prefix}_{student_key}_{index}"
+                    )
+                with appr_col2:
+                    st.write("")
+                    if st.button("✅ Approve करें", key=f"approve_btn_{prefix}_{student_key}_{index}", use_container_width=True):
+                        add_approval(student_key, prefix, approver_role)
+                        st.success(f"🎉 {name_display} को {approver_role} द्वारा Approve कर दिया गया!")
+                        st.rerun()
+
+    # =====================================================================
+    # 📋 Approved List (जिन छात्रों का गलत विषय Approve किया जा चुका है)
+    # =====================================================================
+    st.divider()
+    st.subheader("📋 Approved List")
+    st.caption("यहाँ वो सभी छात्र दिखेंगे जिनका 'गलत विषय' मान्य (Approve) किया जा चुका है — साथ में किसने Approve किया, यह भी दिखेगा।")
+
+    if not all_approvals_now:
+        st.info("अभी तक कोई भी छात्र Approve नहीं हुआ है।")
+    else:
+        approved_rows = [
+            {"छात्र (Key)": sk, "Approve किया": ab, "समय": at}
+            for sk, ab, at in all_approvals_now
+        ]
+        approved_display_df = pd.DataFrame(approved_rows)
+        st.dataframe(approved_display_df, use_container_width=True, hide_index=True)
+        panel_orientation = st.radio(
+            "🖨️ प्रिंट ओरिएंटेशन चुनें:",
+            options=["📄 Portrait (सीधा)", "📃 Landscape (आड़ा)"],
+            horizontal=True,
+            key=f"orientation_panel_{prefix}"
+        )
+        render_print_button(
+            approved_display_df,
+            title=f"Approved List - {prefix.upper()}",
+            key_suffix=f"panel_{prefix}",
+            orientation="landscape" if "Landscape" in panel_orientation else "portrait"
+        )
+
+        revoke_choice = st.selectbox(
+            "❌ किसी Approval को हटाना है? (Revoke करें):",
+            ["-- चुनें --"] + [a[0] for a in all_approvals_now],
+            key=f"revoke_select_{prefix}"
+        )
+        if revoke_choice != "-- चुनें --":
+            if st.button("🗑️ चुनी गई Approval हटाएं (Revoke)", key=f"revoke_btn_{prefix}"):
+                remove_approval(revoke_choice, prefix)
+                st.success("🎉 Approval हटा दी गई — यह छात्र अब फिर से 'गलत विषय' में गिना जाएगा।")
+                st.rerun()
+
+
+def generate_summary_excel_bytes(summary_df, sheet_name="Summary", students_df=None, student_flags=None, students_sheet_name="Reason_Students"):
+    from openpyxl.styles import PatternFill, Border, Side, Font, Alignment
+    from openpyxl.utils import get_column_letter
+
+    safe_sheet = "".join(ch for ch in str(sheet_name) if ch not in '[]:*?/\\')[:31] or "Summary"
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        summary_df.to_excel(writer, index=False, sheet_name=safe_sheet)
+        ws = writer.sheets[safe_sheet]
+
+        thin = Side(style="thin", color="BFBFBF")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        red_fill = PatternFill("solid", start_color="F8D7DA", end_color="F8D7DA")
+        blue_fill = PatternFill("solid", start_color="D1ECF1", end_color="D1ECF1")
+        head_fill = PatternFill("solid", start_color="1A3C6E", end_color="1A3C6E")
+
+        cols = list(summary_df.columns)
+        red_idx = [i for i, c in enumerate(cols) if "🔴" in str(c)]      # "गलत" वाले कॉलम
+        blue_idx = [i for i, c in enumerate(cols) if "🔵" in str(c)]     # "खाली" वाले कॉलम
+        reason_idx = next((i for i, c in enumerate(cols) if "Reason" in str(c)), None)
+
+        # हेडर
+        for c_i in range(1, len(cols) + 1):
+            cell = ws.cell(row=1, column=c_i)
+            cell.fill = head_fill
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = border
+
+        # डेटा रो: गलत > 0 = लाल सेल, खाली > 0 = नीला सेल, कारण सेल = लाल (गलत हो तो) वरना नीला
+        for r_i, (_, row) in enumerate(summary_df.iterrows(), start=2):
+            if str(row.iloc[0]).startswith("कुल योग"):
+                for c_i0 in range(len(cols)):
+                    cell = ws.cell(row=r_i, column=c_i0 + 1)
+                    cell.border = border
+                    cell.fill = head_fill
+                    cell.font = Font(bold=True, color="FFFFFF")
+                continue
+            any_w = any(row.iloc[i] > 0 for i in red_idx)
+            any_b = any(row.iloc[i] > 0 for i in blue_idx)
+            for c_i0 in range(len(cols)):
+                cell = ws.cell(row=r_i, column=c_i0 + 1)
+                cell.border = border
+                is_reason = (c_i0 == reason_idx)
+                cell.alignment = Alignment(vertical="top", wrap_text=is_reason)
+                fill, fcolor = None, "000000"
+                if c_i0 in red_idx and row.iloc[c_i0] > 0:
+                    fill, fcolor = red_fill, "721C24"
+                elif c_i0 in blue_idx and row.iloc[c_i0] > 0:
+                    fill, fcolor = blue_fill, "0C5460"
+                elif is_reason and str(row.iloc[c_i0]).strip():
+                    fill, fcolor = (red_fill, "721C24") if any_w else ((blue_fill, "0C5460") if any_b else (None, "000000"))
+                if is_reason:
+                    cell.value = str(row.iloc[c_i0]).replace("  ||  ", "\n")   # हर श्रेणी नई लाइन में
+                if fill is not None:
+                    cell.fill = fill
+                    cell.font = Font(bold=True, color=fcolor)
+
+        # कॉलम चौड़ाई (कारण कॉलम चौड़ा + टेक्स्ट रैप)
+        for c_i, name in enumerate(cols):
+            if c_i == reason_idx:
+                width = 100
+            else:
+                longest = max([len(str(name))] + [len(str(v)) for v in summary_df.iloc[:, c_i].tolist()])
+                width = min(max(longest + 3, 12), 40)
+            ws.column_dimensions[get_column_letter(c_i + 1)].width = width
+
+        ws.freeze_panes = "C2"
+        _last_r = ws.max_row - 1 if str(summary_df.iloc[-1, 0]).startswith("कुल योग") and ws.max_row > 2 else ws.max_row
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(cols))}{_last_r}"   # फ़िल्टर/सॉर्ट में Total रो शामिल नहीं
+
+        # 📄 शीट 2: Reason वाले छात्रों की लिस्ट (जिनका Minor/MDC/Voc/PW गलत या खाली है)
+        if students_df is not None:
+            safe_sheet2 = "".join(ch for ch in str(students_sheet_name) if ch not in '[]:*?/\\')[:31] or "Reason_Students"
+            if safe_sheet2 == safe_sheet:
+                safe_sheet2 = (safe_sheet2[:28] + "_2")
+            if students_df.empty:
+                pd.DataFrame({"सूचना": ["कोई भी गलत (🔴) या खाली (🔵) एंट्री वाला छात्र नहीं मिला।"]}).to_excel(
+                    writer, index=False, sheet_name=safe_sheet2)
+                ws2 = writer.sheets[safe_sheet2]
+                ws2.column_dimensions["A"].width = 70
+            else:
+                students_df.to_excel(writer, index=False, sheet_name=safe_sheet2)
+                ws2 = writer.sheets[safe_sheet2]
+                cols2 = list(students_df.columns)
+                reason_i2 = next((i for i, c in enumerate(cols2) if "Reason" in str(c)), None)
+                for c_i in range(1, len(cols2) + 1):
+                    cell = ws2.cell(row=1, column=c_i)
+                    cell.fill = head_fill
+                    cell.font = Font(bold=True, color="FFFFFF")
+                    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                    cell.border = border
+                flags = student_flags or {}
+                for r_i in range(len(students_df)):
+                    row_has_w = False
+                    row_has_b = False
+                    for c_i0, cname in enumerate(cols2):
+                        cell = ws2.cell(row=r_i + 2, column=c_i0 + 1)
+                        cell.border = border
+                        cell.alignment = Alignment(vertical="top", wrap_text=(c_i0 == reason_i2))
+                        f_list = flags.get(cname)
+                        f = f_list[r_i] if f_list is not None else ""
+                        if r_i % 2 == 1 and not f:
+                            cell.fill = PatternFill("solid", start_color="F4F7FD", end_color="F4F7FD")
+                        if f == "w":
+                            cell.fill = red_fill
+                            cell.font = Font(bold=True, color="721C24")
+                            row_has_w = True
+                        elif f == "b":
+                            cell.fill = blue_fill
+                            cell.font = Font(bold=True, color="0C5460")
+                            row_has_b = True
+                    if reason_i2 is not None:
+                        rc = ws2.cell(row=r_i + 2, column=reason_i2 + 1)
+                        if row_has_w:
+                            rc.fill = red_fill
+                            rc.font = Font(bold=True, color="721C24")
+                        elif row_has_b:
+                            rc.fill = blue_fill
+                            rc.font = Font(bold=True, color="0C5460")
+                for c_i, name in enumerate(cols2):
+                    if c_i == reason_i2:
+                        width = 70
+                    else:
+                        longest = max([len(str(name))] + [len(str(v)) for v in students_df.iloc[:, c_i].tolist()[:500]])
+                        width = min(max(longest + 3, 10), 32)
+                    ws2.column_dimensions[get_column_letter(c_i + 1)].width = width
+                ws2.freeze_panes = "B2"
+                ws2.auto_filter.ref = ws2.dimensions
+    return output.getvalue()
+
+
+def load_permanent_data(course_type):
+    """NEP के अलग database की जगह admission का Master Data।"""
+    pg = MASTER["Degree"].map(IS_PG).astype(bool)
+    data = MASTER[(pg if course_type == "PG" else ~pg) & (MASTER["Degree"] != "")].reset_index(drop=True)
+    # विषय वाले column पहले रखें, ताकि PW की पहचान 'CCE Marks' से न हो जाए
+    first = [c for c in ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Minor Subjects",
+                         "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects"] if c in data.columns]
+    return data[first + [c for c in data.columns if c not in first]]
+
+
+if LEVEL == "UG":
+    st.title("🎓 Undergraduate (UG) चेकिंग एवं त्रुटि सुधार पैनल")
+    if is_panel_hidden("p3") and not is_admin_session:
+        st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
+        st.dataframe(pd.DataFrame(), use_container_width=True)
+        st.stop()
+    df_ug = load_permanent_data("UG")
+    
+    if df_ug is None or df_ug.empty: 
+        st.info("ℹ️ UG डेटाबेस खाली है। कृपया पहले Panel 2 से डेटा अप्रूव करें।")
+    else:
+        # ℹ️ UG डेटाबेस की वो डिग्री जो इस पैनल की डिग्री-सूची में नहीं आतीं (इसलिए यहाँ नहीं दिखेंगी)
+        _ug_dc, _ = detect_deg_branch_cols(df_ug)
+        if _ug_dc:
+            _hidden_ug = sorted({
+                d for d in df_ug[_ug_dc].map(_norm_blank_label).unique()
+                if not any(k in d.lower().replace(".", "").replace(" ", "") for k in UG_ALLOWED_KEYWORDS)
+            })
+            if _hidden_ug:
+                _pg_like = [d for d in _hidden_ug if is_pg_route_value(d)]
+                _msg = ("ℹ️ UG डेटाबेस में ये डिग्री हैं पर इस पैनल की डिग्री-सूची (BA, B.Sc., B.Com., B.H.Sc., BBA, BCA...) में नहीं आतीं, "
+                        "इसलिए इस पैनल की टेबल में नहीं दिखेंगी (Dashboard में दिखेंगी): " + ", ".join(_hidden_ug))
+                if _pg_like:
+                    _msg += (f"\n\nइनमें {', '.join(_pg_like)} PG की डिग्री लगती है — यह पुराना डेटा है जो पहले UG में चला गया था। "
+                             "अब P2 में नई फ़ाइल आने पर ऐसी डिग्री अपने-आप PG में जाएगी।")
+                st.info(_msg)
+
+        # ऑटो-कॉलम डिटेक्शन
+        minor_col = next((c for c in df_ug.columns if 'minor' in c.lower()), None)
+        mdc_col = next((c for c in df_ug.columns if 'mdc' in c.lower()), None)
+        voc_col = next((c for c in df_ug.columns if 'voc' in c.lower() or 'skill' in c.lower()), None)
+        pw_col = next((c for c in df_ug.columns if any(k in c.lower() for k in ['pw', 'project', 'ce'])), None)
+        
+        # ड्रॉपडाउन में दिखाने के लिए यूनिक लिस्ट
+        opt_minor = df_ug[minor_col].dropna().unique().tolist() if minor_col else []
+        opt_mdc = df_ug[mdc_col].dropna().unique().tolist() if mdc_col else []
+        opt_voc = df_ug[voc_col].dropna().unique().tolist() if voc_col else []
+        opt_pw = df_ug[pw_col].dropna().unique().tolist() if pw_col else []
+        
+        st.markdown("### 🛠️ स्टेप 1: डिग्री-वाइज मास्टर गाइडलाइन सेट करें")
+        st.caption("नीचे दी गई प्रत्येक डिग्री के बॉक्स को खोलकर उसके मान्य विषय चुनें और फिर 'लॉक करें' बटन दबाएं।")
+        
+        # --- डेटाबेस से पहले से सेव नियमों को सुरक्षित लोड करना ---
+        ug_master_rules = {}
+        try:
+            cursor.execute("SELECT rules_json FROM locked_rules WHERE panel_prefix = 'ug_master'")
+            locked_row = cursor.fetchone()
+            if locked_row and locked_row[0]:
+                ug_master_rules = json.loads(locked_row[0])
+        except Exception as e:
+            pass
+
+        # आपकी मांगी गई 6 विशिष्ट डिग्रियां
+        target_degrees = ["BA", "B.Sc.", "B.Sc. Biotechnology", "B.H.Sc.", "B.Com.", "B.Com. Computer"]
+        current_configured_rules = {}
+        
+        for deg in target_degrees:
+            with st.expander(f"📘 {deg} के लिए वैध विषय नियम (Valid Subjects)"):
+                c1, c2, c3, c4 = st.columns(4)
+                
+                # पहले से सेव नियमों को ड्रॉपडाउन में डिफ़ॉल्ट दिखाना
+                saved_deg_rule = ug_master_rules.get(deg, {})
+                default_min = [x for x in saved_deg_rule.get("minor", []) if x in opt_minor]
+                default_mdc = [x for x in saved_deg_rule.get("mdc", []) if x in opt_mdc]
+                default_voc = [x for x in saved_deg_rule.get("voc", []) if x in opt_voc]
+                default_pw = [x for x in saved_deg_rule.get("pw", []) if x in opt_pw]
+                
+                with c1:
+                    r_minor = st.multiselect(f"Valid Minor", opt_minor, default=default_min, key=f"ug_min_{deg}")
+                with c2:
+                    r_mdc = st.multiselect(f"Valid MDC", opt_mdc, default=default_mdc, key=f"ug_mdc_{deg}")
+                with c3:
+                    r_voc = st.multiselect(f"Valid Vocational", opt_voc, default=default_voc, key=f"ug_voc_{deg}")
+                with c4:
+                    r_pw = st.multiselect(f"Valid PW/Ap/CE", opt_pw, default=default_pw, key=f"ug_pw_{deg}")
+                    
+                current_configured_rules[deg] = {
+                    "minor": r_minor,
+                    "mdc": r_mdc,
+                    "voc": r_voc,
+                    "pw": r_pw
+                }
+        
+        # नियमों को डेटाबेस में लॉक करने का बटन
+        if st.button("🔒 UG मास्टर विषय नियमावली लॉक करें", key="lock_master_ug_btn"):
+            try:
+                cursor.execute("""
+                    INSERT INTO locked_rules (panel_prefix, rules_json) 
+                    VALUES (?, ?)
+                    ON CONFLICT(panel_prefix) DO UPDATE SET rules_json = excluded.rules_json
+                """, ("ug_master", json.dumps(current_configured_rules)))
+                conn.commit()
+                st.success("🎉 सभी डिग्रियों के नियम डेटाबेस में सुरक्षित हो गए हैं और नीचे की लिस्ट रंगीन हो गई है!")
+                st.rerun()
+            except Exception as e:
+                st.error(f"त्रुटि: {e}")
+            
+        st.divider()
+        
+        # लाइव वैलिडेशन टेबल रन करना (डेटाबेस से लोड किए गए नियमों को प्राथमिकता दें)
+        rules_to_apply = ug_master_rules if ug_master_rules else current_configured_rules
+        allowed_ug = list(UG_ALLOWED_KEYWORDS)
+        
+        process_panel_validation(df_ug, "ug", allowed_ug, master_rules=rules_to_apply)
+else:
+    st.title("📜 Postgraduate (PG) चेकिंग एवं त्रुटि सुधार पैनल")
+    if is_panel_hidden("p4") and not is_admin_session:
+        st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
+        st.dataframe(pd.DataFrame(), use_container_width=True)
+        st.stop()
+    df_pg = load_permanent_data("PG")
+    if df_pg is None or df_pg.empty: 
+        st.info("ℹ️ PG डेटाबेस खाली है।")
+    else: 
+        process_panel_validation(df_pg, "pg", list(PG_ROUTE_KEYWORDS))
