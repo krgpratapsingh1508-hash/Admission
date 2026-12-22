@@ -674,17 +674,24 @@ def match3_update():
     if pool.empty:
         st.warning("Is Admission Year me koi student nahi mila.")
         return
-    subj = pool["Subject"].fillna("").astype(str).str.strip()
-    sub = st.selectbox("📚 3. Subject chunein", ["All Subject"] + sorted(set(subj) - {""}), index=None,
-                       placeholder="Subject ya All Subject chunein", key="m3_subject")
-    if sub is None:
+    deg = pool["Degree"].fillna("").astype(str).str.strip()
+    degree = st.selectbox("🎓 3. Degree chunein", ["All Degree"] + sorted(set(deg) - {""}), index=None,
+                          placeholder="Degree ya All Degree chunein", key="m3_degree")
+    if degree is None:
         return
-    if sub != "All Subject":
-        pool = pool[subj == sub]
+    if degree != "All Degree":
+        pool = pool[deg == degree]
+    br = pool["Branch"].fillna("").astype(str).str.strip()
+    branch = st.selectbox("🌿 4. Branch chunein", ["All Branch"] + sorted(set(br) - {""}), index=None,
+                          placeholder="Branch ya All Branch chunein", key=f"m3_branch_{degree}")
+    if branch is None:
+        return
+    if branch != "All Branch":
+        pool = pool[br == branch]
     st.caption(f"🔎 {len(pool)} students me khoj hogi.")
 
     rc = ss.get("m3_reset", 0)
-    files = st.file_uploader("📤 4. File chunein (ek ya ek se zyada)", type=["csv", "xlsx", "xls", "zip"],
+    files = st.file_uploader("📤 5. File chunein (ek ya ek se zyada)", type=["csv", "xlsx", "xls", "zip"],
                              accept_multiple_files=True, key=f"m3_files_{rc}")
     if not files:
         return
@@ -730,7 +737,7 @@ def match3_update():
         if ri < len(up) and c in up.columns:
             up.at[ri, c] = v
 
-    st.markdown("**🔗 5. Match column chunein**")
+    st.markdown("**🔗 6. Match column chunein**")
     st.caption("Jitne column se pehchaan karni hai utne rakhein. Zyada chahiye to ➕, kam chahiye to ➖ dabayein.")
     mk = f"m3_nm_{fk}"
     ss.setdefault(mk, 3)
@@ -753,7 +760,7 @@ def match3_update():
         st.error("Saare match column alag-alag hone chahiye.")
         return
 
-    st.markdown("**🎯 6. Kis column ka data chahiye?**")
+    st.markdown("**🎯 7. Kis column ka data chahiye?**")
     st.caption("Master DB ka column chunein, phir file ka kaunsa column us me jayega. Aur column chahiye to ➕ dabayein.")
     used = {m for m, _ in pairs}
     nk = f"m3_nt_{fk}"
