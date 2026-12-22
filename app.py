@@ -497,7 +497,7 @@ def is_pg(degree):
     return d.startswith(("m", "pg", "llm", "postgrad"))
 
 
-# ---------- 3: 3-Column Match Update ----------
+# ---------- 3: Merge File ----------
 def _upd_n(v):
     s = " ".join(str(v).split())
     return "" if s.lower() in ("nan", "none") else s
@@ -2890,7 +2890,7 @@ if "user" not in ss:
             st.rerun()
     else:
         cards = "".join(f"<div class='step'><i>{n}</i><em>{icon}</em><b>{title}</b><small>{text}</small></div>" for n, (icon, title, text) in enumerate([
-            ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("🧩", "Update", "3-Column Match"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
+            ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("🧩", "Merge File", "Data Update करें"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
             ("🎒", "सेवाएँ", "Scholarship, Promotion"), ("📊", "परिणाम", "CCE और Result")], 1))
         st.markdown(f"<h4 class='road'>प्रवेश से परिणाम तक</h4><div class='steps'>{cards}</div>", unsafe_allow_html=True)
         notice = read_json("notice_board_schema.json").get("notice_text", "")
@@ -2918,7 +2918,7 @@ pages = [p for p in MENU[dept][1] if p not in hidden]
 if not pages:
     st.info("इस विभाग के panel अभी बंद हैं।")
     st.stop()
-names = {"जाँच व Approve": "🧩 3-Column Match Update", **ps.get("names", {})}
+names = {"जाँच व Approve": "🧩 Merge File", **ps.get("names", {})}
 page = ss.get("page") if ss.get("page") in pages else pages[0]
 buttons([(p, f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, "page")
 st.subheader(names.get(page, page))
