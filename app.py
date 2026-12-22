@@ -640,16 +640,6 @@ def _m3_raw_grid(f):
     g = g.loc[:, (g != "").any(axis=0)]
     return g.loc[(g != "").any(axis=1)]   # index = asli line no. (0 se)
 
-def _m3_guess_header(g):
-    """Heading line ka andaza: jis line me Master DB jaise column naam sabse zyada hon."""
-    known = {c.casefold() for c in COLS}
-    top = g.head(30)
-    hits = [sum(v.casefold() in known for v in row) for row in top.values.tolist()]
-    if max(hits) >= 2:
-        return hits.index(max(hits))
-    counts = (top != "").sum(axis=1).tolist()
-    return next(i for i, c in enumerate(counts) if c >= max(1, max(counts) * 0.5))
-
 def match3_update():
     ss = st.session_state
     cur = load().reset_index(drop=True)
@@ -697,6 +687,7 @@ def match3_update():
         return
     frames, meta = [], []   # meta: har row ka (file naam, line no., us file ke columns)
     heads = []
+    waiting = False   # किसी file की heading line अभी चुननी बाकी
     for i, f in enumerate(files):
         try:
             g = _m3_raw_grid(f)
@@ -707,9 +698,17 @@ def match3_update():
             st.warning(f"'{f.name}' me koi data nahi mila.")
             continue
         opts = list(range(min(30, len(g))))
-        h = st.selectbox(f"📑 '{f.name}' ki heading line chunein", opts, index=_m3_guess_header(g),
+        st.markdown(f"**❓ '{f.name}' में किस row को Heading line मानें?**")
+        preview = g.head(10).copy()
+        preview.columns = [f"Col {k}" for k in range(1, preview.shape[1] + 1)]
+        preview.insert(0, "Line", [n + 1 for n in preview.index])
+        st.dataframe(preview, hide_index=True, use_container_width=True)
+        h = st.selectbox("Heading line चुनें", opts, index=None, placeholder="पहले Heading वाली line चुनें",
                          format_func=lambda j: f"Line {g.index[j] + 1}: " + " | ".join(v for v in g.iloc[j] if v)[:150],
                          key=f"m3_hdr_{rc}_{i}_{f.name}")
+        if h is None:
+            waiting = True
+            continue
         names, seen_names = [], {}
         for k, v in enumerate(g.iloc[h], start=1):
             v = v or f"Khali heading {k}"
@@ -724,7 +723,7 @@ def match3_update():
         frames.append(one)
         heads.append(tuple(names))
         meta += [(f.name, n + 1, set(names)) for n in one.index]
-    if not frames:
+    if waiting or not frames:
         return
     up = pd.concat(frames, ignore_index=True).fillna("")
     st.caption(f"📚 {len(frames)} file, kul {len(up)} rows.")
