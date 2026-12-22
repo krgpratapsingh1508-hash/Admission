@@ -1,6 +1,7 @@
 """Admission Portal  |  चलाएँ: streamlit run app.py"""
 import base64
 import contextlib
+import datetime
 import html
 import io
 import json
@@ -482,7 +483,7 @@ def is_pg(degree):
     return d.startswith(("m", "pg", "llm", "postgrad"))
 
 
-def page_approve():
+def approve_files():
     stage = load(PENDING)
     if stage.empty:
         return st.info("Approval के लिए कोई फ़ाइल बाकी नहीं है।")
@@ -543,6 +544,383 @@ def page_approve():
         if st.button(f"💥 '{name}' हटाएँ", use_container_width=True):
             save(stage[stage["Uploaded File Name"] != name], PENDING)
             done("फ़ाइल हटा दी गई।")
+
+
+# ---------- 3.2: 3-Column Match Update ----------
+def _upd_n(v):
+    s = " ".join(str(v).split())
+    return "" if s.lower() in ("nan", "none") else s
+
+def _decode_text(raw):
+    for enc in ("utf-8-sig", "utf-16", "cp1252", "latin-1"):
+        try:
+            return raw.decode(enc), enc
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("latin-1", errors="ignore"), "latin-1"
+
+def _parse_spreadsheetml(text):
+    """Excel 2003 'XML Spreadsheet' (.xls naam se save hui XML file)."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(text.encode("utf-8"))
+    frames = []
+    for ws in root.iter():
+        if ws.tag.split("}")[-1] != "Worksheet":
+            continue
+        rows = []
+        for row in ws.iter():
+            if row.tag.split("}")[-1] != "Row":
+                continue
+            cells, col = [], 0
+            for cell in row:
+                if cell.tag.split("}")[-1] != "Cell":
+                    continue
+                idx = None
+                for k, v in cell.attrib.items():
+                    if k.split("}")[-1] == "Index":
+                        idx = int(v)
+                if idx:
+                    cells += [""] * (idx - 1 - len(cells))
+                data = next((d for d in cell if d.tag.split("}")[-1] == "Data"), None)
+                cells.append("".join(data.itertext()) if data is not None else "")
+            rows.append(cells)
+        if rows:
+            width = max(len(r) for r in rows)
+            frames.append(pd.DataFrame([r + [""] * (width - len(r)) for r in rows]))
+    return frames
+
+def _m3_norm(v, col):
+    """Match ke liye value ko ek jaisa banata hai (bade/chhote akshar, extra space, .0, date format)."""
+    t = " ".join(str(_upd_n(v)).split()).casefold()
+    if t.endswith(".0") and t[:-2].isdigit():
+        t = t[:-2]
+    if "date" in col.lower() and t:
+        iso = bool(re.match(r"\d{4}-\d{1,2}-\d{1,2}", t))
+        d = pd.to_datetime(t, errors="coerce", dayfirst=not iso)
+        if pd.notna(d):
+            t = d.strftime("%Y-%m-%d")
+    return t
+
+def _m3_raw_grid(f):
+    """File ko bina heading maane, line-by-line padhta hai (sabse zyada data wali sheet)."""
+    name, raw = f.name.lower(), f.getvalue()
+    if name.endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            names = sorted((n for n in z.namelist() if n.lower().endswith((".xlsx", ".xls", ".csv"))
+                            and not os.path.basename(n).startswith(("~$", "."))),
+                           key=lambda n: (not n.lower().endswith(".xlsx"), n))
+            if not names:
+                raise ValueError("ZIP ke andar koi Excel / CSV file nahi mili")
+            raw = z.read(names[0])
+    head = raw[:4096].lstrip().lower()
+    if raw[:4] == b"PK\x03\x04" or raw[:4] == b"\xd0\xcf\x11\xe0":
+        engine = "openpyxl" if raw[:2] == b"PK" else "xlrd"
+        frames = list(pd.read_excel(io.BytesIO(raw), engine=engine, dtype=str, header=None, sheet_name=None).values())
+    elif b"urn:schemas-microsoft-com:office:spreadsheet" in raw[:8192]:
+        frames = _parse_spreadsheetml(_decode_text(raw)[0])
+    elif head.startswith(b"<") or b"<table" in head:
+        frames = []
+        for t in pd.read_html(io.StringIO(_decode_text(raw)[0])):
+            if not isinstance(t.columns, pd.RangeIndex):
+                top = [str(c[-1] if isinstance(c, tuple) else c) for c in t.columns]
+                t = pd.concat([pd.DataFrame([top]), t.set_axis(range(t.shape[1]), axis=1)], ignore_index=True)
+            frames.append(t)
+    else:   # CSV / TSV: upar ki title line me kam comma hon to bhi poori line aaye
+        import csv
+        text = _decode_text(raw)[0]
+        sample = "\n".join(text.splitlines()[:20])
+        sep = max(["\t", ",", ";", "|"], key=sample.count)
+        frames = [pd.DataFrame(list(csv.reader(io.StringIO(text), delimiter=sep)))]
+    grids = [g.fillna("").astype(str).apply(lambda c: c.str.strip()) for g in frames]
+    grids = [g for g in grids if (g != "").any().any()]
+    if not grids:
+        return pd.DataFrame()
+    g = max(grids, key=lambda x: int((x != "").sum().sum()))
+    g = g.loc[:, (g != "").any(axis=0)]
+    return g.loc[(g != "").any(axis=1)]   # index = asli line no. (0 se)
+
+def _m3_guess_header(g):
+    """Heading line ka andaza: jis line me Master DB jaise column naam sabse zyada hon."""
+    known = {c.casefold() for c in COLS}
+    top = g.head(30)
+    hits = [sum(v.casefold() in known for v in row) for row in top.values.tolist()]
+    if max(hits) >= 2:
+        return hits.index(max(hits))
+    counts = (top != "").sum(axis=1).tolist()
+    return next(i for i, c in enumerate(counts) if c >= max(1, max(counts) * 0.5))
+
+def match3_update():
+    ss = st.session_state
+    cur = load().reset_index(drop=True)
+    st.caption("जब चुने हुए सारे match column मिलेंगे, तभी Master Data में data जाएगा।")
+    if ss.get("m3_wrong_last"):
+        st.download_button("⬇️ Pichhle save ki galat rows (Excel)", ss["m3_wrong_last"], "galat_rows.xlsx", key="m3_wrong_last_dl")
+    adm = pd.to_numeric(cur["Admission Year"], errors="coerce")
+    years = sorted({int(y) for y in adm.dropna()}, reverse=True)
+    if not years:
+        st.info("Master Database me Admission Year nahi mila.")
+        return
+    y = st.selectbox("📆 1. Academic Year chunein", years, index=None, placeholder="Pehle saal chunein", key="m3_year")
+    if y is None:
+        return
+    master_years = read_json("portal_settings.json").get("admission_years", [])
+    all_years = sorted(set(years) | {int(v) for v in master_years if str(v).isdigit()}, reverse=True)
+    ay = st.selectbox("🎓 2. Admission Year chunein", ["All Year"] + all_years, index=None,
+                      placeholder="Admission saal ya All Year chunein", key="m3_adm_year")
+    if ay is None:
+        return
+    pool = cur if ay == "All Year" else cur[adm == ay]
+    if pool.empty:
+        st.warning("Is Admission Year me koi student nahi mila.")
+        return
+    subj = pool["Subject"].fillna("").astype(str).str.strip()
+    sub = st.selectbox("📚 3. Subject chunein", ["All Subject"] + sorted(set(subj) - {""}), index=None,
+                       placeholder="Subject ya All Subject chunein", key="m3_subject")
+    if sub is None:
+        return
+    if sub != "All Subject":
+        pool = pool[subj == sub]
+    st.caption(f"🔎 {len(pool)} students me khoj hogi.")
+
+    rc = ss.get("m3_reset", 0)
+    files = st.file_uploader("📤 4. File chunein (ek ya ek se zyada)", type=["csv", "xlsx", "xls", "zip"],
+                             accept_multiple_files=True, key=f"m3_files_{rc}")
+    if not files:
+        return
+    frames, meta = [], []   # meta: har row ka (file naam, line no., us file ke columns)
+    heads = []
+    for i, f in enumerate(files):
+        try:
+            g = _m3_raw_grid(f)
+        except Exception as e:
+            st.error(f"'{f.name}' padhne me samasya: {e}")
+            return
+        if g.empty:
+            st.warning(f"'{f.name}' me koi data nahi mila.")
+            continue
+        opts = list(range(min(30, len(g))))
+        h = st.selectbox(f"📑 '{f.name}' ki heading line chunein", opts, index=_m3_guess_header(g),
+                         format_func=lambda j: f"Line {g.index[j] + 1}: " + " | ".join(v for v in g.iloc[j] if v)[:150],
+                         key=f"m3_hdr_{rc}_{i}_{f.name}")
+        names, seen_names = [], {}
+        for k, v in enumerate(g.iloc[h], start=1):
+            v = v or f"Khali heading {k}"
+            seen_names[v] = seen_names.get(v, 0) + 1
+            names.append(v if seen_names[v] == 1 else f"{v} ({seen_names[v]})")
+        one = g.iloc[h + 1:].copy()
+        one.columns = names
+        one = one.replace(r"\s00:00:00$", "", regex=True)
+        if one.empty:
+            st.warning(f"'{f.name}' me heading ke neeche koi data nahi hai.")
+            continue
+        frames.append(one)
+        heads.append(tuple(names))
+        meta += [(f.name, n + 1, set(names)) for n in one.index]
+    if not frames:
+        return
+    up = pd.concat(frames, ignore_index=True).fillna("")
+    st.caption(f"📚 {len(frames)} file, kul {len(up)} rows.")
+    raw = list(up.columns)
+    fk = f"{rc}_{abs(hash((tuple(f.name for f in files), tuple(heads))))}"
+    dbcols = [c for c in COLS if c != "Academic Year"]
+    ovk = f"m3_ovr_{fk}"   # haath se kiye sudhaar: {(file row no., column): nayi value}
+    ovr = ss.setdefault(ovk, {})
+    for (ri, c), v in ovr.items():
+        if ri < len(up) and c in up.columns:
+            up.at[ri, c] = v
+
+    st.markdown("**🔗 5. Match column chunein**")
+    st.caption("Jitne column se pehchaan karni hai utne rakhein. Zyada chahiye to ➕, kam chahiye to ➖ dabayein.")
+    mk = f"m3_nm_{fk}"
+    ss.setdefault(mk, 3)
+    pairs = []
+    for i in range(ss[mk]):
+        a, b = st.columns(2)
+        m = a.selectbox(f"Match {i+1}: Master DB column", dbcols, index=None, placeholder="Chunein", key=f"m3_db{i}_{fk}")
+        x = b.selectbox(f"Match {i+1}: apni file ki heading", raw, index=None, placeholder="Chunein", key=f"m3_f{i}_{fk}")
+        pairs.append((m, x))
+    ma, mb, _sp = st.columns([1, 1, 3])
+    if ma.button("➕ Match column jodein", key=f"m3_madd_{fk}"):
+        ss[mk] += 1
+        st.rerun()
+    if ss[mk] > 1 and mb.button("➖ Akhri match hatayein", key=f"m3_mdel_{fk}"):
+        ss[mk] -= 1
+        st.rerun()
+    if any(m is None or x is None for m, x in pairs):
+        return
+    if len({m for m, _ in pairs}) < len(pairs) or len({x for _, x in pairs}) < len(pairs):
+        st.error("Saare match column alag-alag hone chahiye.")
+        return
+
+    st.markdown("**🎯 6. Kis column ka data chahiye?**")
+    st.caption("Master DB ka column chunein, phir file ka kaunsa column us me jayega. Aur column chahiye to ➕ dabayein.")
+    used = {m for m, _ in pairs}
+    nk = f"m3_nt_{fk}"
+    ss.setdefault(nk, 1)
+    src, chosen = {}, []
+    for i in range(ss[nk]):
+        a, b = st.columns(2)
+        t = a.selectbox(f"Data {i+1}: Master DB column (jisme data jayega)",
+                        [c for c in dbcols if c not in used and c not in chosen], index=None,
+                        placeholder="Chunein", key=f"m3_t{i}_{fk}")
+        x = b.selectbox(f"Data {i+1}: file ki heading (jahan se aayega)", raw,
+                        index=raw.index(t) if t in raw else None, placeholder="Chunein",
+                        key=f"m3_src{i}_{t}_{fk}")
+        if t is not None:
+            chosen.append(t)
+            src[t] = x
+    ba, bb, _sp = st.columns([1, 1, 3])
+    if ba.button("➕ Ek aur column jodein", key=f"m3_add_{fk}"):
+        ss[nk] += 1
+        st.rerun()
+    if ss[nk] > 1 and bb.button("➖ Akhri hatayein", key=f"m3_del_{fk}"):
+        ss[nk] -= 1
+        st.rerun()
+    if len(src) < ss[nk] or any(v is None for v in src.values()):
+        return
+    keep = st.checkbox("File me khali ho to purani value na hatayein", value=True, key="m3_keep")
+
+    index = {}
+    for pos, r in pool.iterrows():
+        k = tuple(_m3_norm(r[m], m) for m, _ in pairs)
+        if all(k):
+            index.setdefault(k, []).append(pos)
+    seen, problems, found = {}, [], []
+    status = []   # file ki har row ka (sahi?, karan)
+    for (fname, n, have), r in zip(meta, up.to_dict("records")):
+        k = tuple(_m3_norm(r[x], m) for m, x in pairs)
+        hits = index.get(k, []) if all(k) else []
+        where = {"File": fname, "File row": n}
+        if len(hits) != 1:
+            why = "Match value khali" if not all(k) else "Match nahi mila" if not hits else "Ek se zyada student mile"
+            problems.append({**where, "Karan": why})
+            status.append((False, why))
+            continue
+        # jis file me column hi nahi hai, us column ko chheda nahi jayega
+        vals = {t: _upd_n(r[c]) for t, c in src.items() if c in have}
+        if hits[0] not in seen:
+            seen[hits[0]] = {}
+            found.append(hits[0])
+        old_vals = seen[hits[0]]
+        clash = any(t in old_vals and old_vals[t] != v for t, v in vals.items())
+        if clash:
+            problems.append({**where, "Karan": "Student dobara, alag data"})
+            status.append((False, "Student dobara, alag data (save nahi hogi)"))
+            continue
+        status.append((True, "Match ho gaya"))
+        for t, v in vals.items():
+            if not old_vals.get(t):
+                old_vals[t] = v
+
+    result, changes = cur.copy(), []
+    for pos in found:
+        for t, v in seen[pos].items():
+            old = _upd_n(cur.at[pos, t])
+            if (v == "" and keep) or v == old:
+                continue
+            result.at[pos, t] = v
+            changes.append({"Student": _upd_n(cur.at[pos, "Student Name"]), "Column": t, "Purani value": old, "Nayi value": v})
+
+    _fs = set(found)
+    db_unmatched = [p for p in pool.index if p not in _fs]
+    for box, (label, number) in zip(st.columns(4), [("Match हुए", len(found)), ("Cells बदलेंगे", len(changes)),
+                                                     ("छूटी file rows", len(problems)), ("DB में बिना match", len(db_unmatched))]):
+        box.metric(label, number)
+    if changes:
+        st.dataframe(pd.DataFrame(changes).astype(str), hide_index=True, use_container_width=True, height=320)
+    # 🟢🔴 Save se pehle poori list: sahi match = hari row, galat = laal row
+    st.markdown("**📋 File ki list (save karne se pehle jaanch lein)**")
+    info = pd.DataFrame([{"Result": "✅ Sahi" if ok_ else "❌ Galat", "Karan": why, "File": m[0], "Line": m[1]}
+                         for (ok_, why), m in zip(status, meta)])
+    view = pd.concat([info, up.rename(columns={c: f"{c} (file)" for c in info.columns if c in up.columns})
+                      .reset_index(drop=True)], axis=1)
+    wrong = view[view["Result"] == "❌ Galat"]
+    wrong_xlsx = excel(wrong) if not wrong.empty else None
+    if wrong_xlsx:
+        st.download_button(f"⬇️ Galat rows Excel me export karein ({len(wrong)})", wrong_xlsx, "galat_rows.xlsx",
+                           key=f"m3_wrong_{fk}")
+    show = st.selectbox("Kaun si rows dekhni hain?", ["Sabhi", "Sirf sahi", "Sirf galat"], key=f"m3_show_{fk}")
+    if show != "Sabhi":
+        view = view[view["Result"] == ("✅ Sahi" if show == "Sirf sahi" else "❌ Galat")]
+    pd.set_option("styler.render.max_elements", max(262144, view.size))
+    st.dataframe(view.style.apply(
+        lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Sahi" else "#ffc7ce")] * len(row),
+        axis=1), hide_index=True, use_container_width=True, height=420)
+    # ✏️ Galat rows yahin sudharein: value badalte hi row dobara match hoti hai aur 💚 ho jati hai
+    bad_idx = [i for i, (ok_, _) in enumerate(status) if not ok_]
+    if bad_idx:
+        st.markdown("**✏️ Galat rows yahin sudharein**")
+        st.caption("Match wali value (naam, father name wagairah) seedha table me badal dein. Sahi match hote hi row hari ho jayegi.")
+        ecols = list(dict.fromkeys([x for _, x in pairs] + [c for c in src.values()]))
+        ecols = [c for c in ecols if c in up.columns]
+        base = up.loc[bad_idx, ecols].copy()
+        base.insert(0, "Line", [meta[i][1] for i in bad_idx])
+        base.insert(0, "File", [meta[i][0] for i in bad_idx])
+        base.insert(0, "Karan", [status[i][1] for i in bad_idx])
+        ev = ss.get(f"m3_ev_{fk}", 0)
+        edited = st.data_editor(base, key=f"m3_edit_{fk}_{ev}", disabled=["Karan", "File", "Line"],
+                                use_container_width=True, height=320)
+        def _s(v):
+            return "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
+        moved = False
+        for i in edited.index:
+            for c in ecols:
+                nv = _s(edited.at[i, c])
+                if nv != _s(up.at[i, c]):
+                    ovr[(int(i), c)] = nv
+                    moved = True
+        if moved:
+            ss[f"m3_ev_{fk}"] = ev + 1
+            st.rerun()
+    if ovr and st.button("↩️ Haath ke sudhaar hatayein", key=f"m3_ovr_clr_{fk}"):
+        ss[ovk] = {}
+        ss[f"m3_ev_{fk}"] = ss.get(f"m3_ev_{fk}", 0) + 1
+        st.rerun()
+
+    # 🗄️ Master DB ki list: kaun se students ka data file se match hua, kaun sa nahi
+    st.markdown("**🗄️ Master DB ki list (kis student ka data match hua)**")
+    matched = set(found)
+    dcols = list(dict.fromkeys(["Student Name"] + [m for m, _ in pairs] + list(src.keys())))
+    dbv = pool[dcols].copy()
+    dbv.insert(0, "Result", ["✅ Match hua" if p in matched else "❌ File me nahi mila" for p in pool.index])
+    st.caption(f"✅ {len(matched)} students match hue, ❌ {len(db_unmatched)} students ka data file me nahi mila.")
+    dshow = st.selectbox("DB ki kaun si rows dekhni hain?", ["Sabhi", "Sirf match hue", "Sirf bina match"], key=f"m3_dshow_{fk}")
+    if dshow != "Sabhi":
+        dbv = dbv[dbv["Result"] == ("✅ Match hua" if dshow == "Sirf match hue" else "❌ File me nahi mila")]
+    dun = pool.loc[db_unmatched, dcols]
+    if not dun.empty:
+        st.download_button(f"⬇️ DB ke bina match students Excel me ({len(dun)})",
+                           excel(dun), "db_bina_match.xlsx", key=f"m3_dbun_{fk}")
+    pd.set_option("styler.render.max_elements", max(262144, dbv.size))
+    st.dataframe(dbv.style.apply(
+        lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Match hua" else "#ffc7ce")] * len(row),
+        axis=1), hide_index=True, use_container_width=True, height=420)
+
+    if not changes:
+        st.info("Update karne layak kuch nahi mila.")
+        return
+    ok = st.selectbox("Update ki pushti chunein:", ["Not Confirmation", "Confirmation"], key=f"m3_ok_{rc}") == "Confirmation"
+    if st.button(f"💾 Sahi data save karein ({len(found)} students)", type="primary", disabled=not ok, key=f"m3_go_{rc}"):
+        try:
+            if os.path.exists(MASTER):  # तारीख-समय वाला अलग backup
+                shutil.copy(MASTER, f"{MASTER}.{datetime.datetime.now():%Y-%m-%d_%H%M%S}.bak")
+            save(result)
+        except Exception as e:
+            st.error(f"Update fail hua: {e}")
+        else:
+            ss["m3_reset"] = rc + 1
+            ss["m3_wrong_last"] = wrong_xlsx
+            done(f"{len(changes)} cells update ho gaye.")
+
+
+def page_approve():
+    choice = st.radio("Kya karna hai?", ["3.1 ✅ जाँच व Approve", "3.2 🧩 3-Column Match Update"],
+                      horizontal=True, key="approve_sub")
+    if choice.startswith("3.2"):
+        match3_update()
+    else:
+        approve_files()
 
 
 def college_logo():
