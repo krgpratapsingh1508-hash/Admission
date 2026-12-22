@@ -891,10 +891,20 @@ def match3_update():
     dbv = pool[dcols].copy()
     dbv.insert(0, "Result", ["✅ Match hua" if p in matched else "❌ File me nahi mila" for p in pool.index])
     st.caption(f"✅ {len(matched)} students match hue, ❌ {len(db_unmatched)} students ka data file me nahi mila.")
-    dshow = st.selectbox("DB ki kaun si rows dekhni hain?", ["Sabhi", "Sirf match hue", "Sirf bina match"], key=f"m3_dshow_{fk}")
+    a, b, c = st.columns(3)
+    dshow = a.selectbox("DB ki kaun si rows dekhni hain?", ["Sabhi", "Sirf match hue", "Sirf bina match"], key=f"m3_dshow_{fk}")
+    dby = b.selectbox("Sort kis column se?", ["-- Nahi --"] + list(dbv.columns), key=f"m3_dsort_{fk}")
+    dorder = c.selectbox("Kram", ["Ascending (A → Z / chhote se bada)", "Descending (Z → A / bade se chhota)"], key=f"m3_dorder_{fk}")
+    if dby in dbv.columns:
+        text = dbv[dby].fillna("").astype(str).str.strip()
+        filled = text != ""
+        number = pd.to_numeric(text.where(filled), errors="coerce")
+        keys = number if number.notna().sum() == filled.sum() else text.str.lower().where(filled)
+        # khali values hamesha neeche rahengi
+        dbv = dbv.loc[keys.sort_values(ascending=dorder.startswith("A"), kind="stable", na_position="last").index]
+    dun = pool.loc[dbv.index[dbv["Result"] == "❌ File me nahi mila"], dcols]  # Excel bhi isi kram me
     if dshow != "Sabhi":
         dbv = dbv[dbv["Result"] == ("✅ Match hua" if dshow == "Sirf match hue" else "❌ File me nahi mila")]
-    dun = pool.loc[db_unmatched, dcols]
     if not dun.empty:
         st.download_button(f"⬇️ DB ke bina match students Excel me ({len(dun)})",
                            excel(dun), "db_bina_match.xlsx", key=f"m3_dbun_{fk}")
