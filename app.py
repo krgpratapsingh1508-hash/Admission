@@ -197,14 +197,15 @@ def excel(df):
     return buf.getvalue()
 
 
-def add_pending(new):
-    """सिर्फ़ वे रिकॉर्ड जिनका Application Number नया है।"""
-    old = set(load()["Application Number"]) | set(load(PENDING)["Application Number"])
-    key = new["Application Number"].str.strip()
-    ok = new[(key != "") & ~key.isin(old) & ~key.duplicated() & (new["Student Name"].str.strip() != "")]
-    if len(ok):
-        save(pd.concat([load(PENDING), ok], ignore_index=True).fillna(""), PENDING)
-    return len(ok)
+def approve_new(new):
+    """नए Application Number वाले रिकॉर्ड सीधे Master में। लौटाता है: (जुड़े, छूटे हुए rows)।"""
+    master = load()
+    new = new.reset_index(drop=True).fillna("")
+    key = new.get("Application Number", pd.Series("", index=new.index)).astype(str).str.strip()
+    ok = (key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()
+    if ok.any():
+        save(pd.concat([master, new[ok].assign(Status="Admitted")], ignore_index=True).fillna(""))
+    return int(ok.sum()), new[~ok]
 
 
 def search(df, key):
@@ -283,8 +284,8 @@ def page_new():
              "Admission Year": b.selectbox("Admission Year", read_json("portal_settings.json").get("admission_years", ["2026"])), "Current Year": b.selectbox("Year", YEARS),
              "Address": st.text_area("Address")}
         if st.form_submit_button("✅ जमा करें", type="primary", use_container_width=True):
-            if add_pending(pd.DataFrame([r])):
-                st.success("जमा हो गया। अब 'जाँच व Approve' में देखें।")
+            if r["Student Name"].strip() and approve_new(pd.DataFrame([r]))[0]:
+                st.success("प्रवेश Approve होकर Master में जुड़ गया।")
             else:
                 st.error("नाम व Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
 
@@ -338,17 +339,30 @@ def file_types():
 
 
 def excel_upload():
-    st.caption("P1 की तरह: पहले File Type, Year और Session चुनें, फिर फ़ाइल डालें।")
+    st.caption("यहाँ सिर्फ़ Admission File upload होती है और सीधे Approve हो जाती है। पहले Year और Session चुनें, फिर फ़ाइल डालें।")
+    if "upload_skipped" in ss:
+        count, data = ss["upload_skipped"]
+        st.warning(f"{count} रिकॉर्ड नहीं जुड़े (पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं)।")
+        st.download_button("⬇️ छूटे हुए रिकॉर्ड (Excel)", data, "chhoote_records.xlsx", key="upload_skipped_dl")
+    old = load(PENDING)  # पुरानी Approval में अटकी admission files
+    if "File Type" in old.columns:
+        old = old[old["File Type"].isin(["", "admission file"])]
+    if len(old) and st.button(f"✅ पहले से बाकी {len(old)} रिकॉर्ड Approve करें", use_container_width=True):
+        stage = load(PENDING)
+        added, skipped = approve_new(old)
+        save(stage.drop(old.index), PENDING)
+        if len(skipped):
+            ss["upload_skipped"] = (len(skipped), excel(skipped))
+        done(f"{added} प्रवेश Approve हुए।")
     ps = read_json("portal_settings.json")
-    a, b, c = st.columns(3)
-    kind = a.selectbox("📁 File Type", ["-- चुनें --"] + file_types())
+    b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
     session = c.selectbox("⏳ Session", ["-- चुनें --"] + ps.get("sessions", ["2026-27"]))
-    if "-- चुनें --" in (kind, year, session):
-        return st.info("तीनों विकल्प चुनने पर Upload खुलेगा।")
+    if "-- चुनें --" in (year, session):
+        return st.info("दोनों विकल्प चुनने पर Upload खुलेगा।")
     files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"], accept_multiple_files=True)
-    if st.button("📤 Upload करके Approval में भेजें", type="primary", disabled=not files or len(files) > 5, use_container_width=True):
-        stage, total = load(PENDING), 0
+    if st.button("📤 Upload करके Approve करें", type="primary", disabled=not files or len(files) > 5, use_container_width=True):
+        frames = []
         for f in files:
             try:
                 df = read_any(f)
@@ -359,13 +373,13 @@ def excel_upload():
                 df = df.assign(**{"Academic Year": year})
             df.to_csv("last_upload.csv", index=False)
             write_json("portal_settings.json", last_upload_name=os.path.splitext(f.name)[0])
-            df = df.assign(**{"Uploaded File Name": f.name, "File Type": kind, "Admission Year": year, "Admission Session": session})
-            if "Uploaded File Name" in stage.columns:  # वही फ़ाइल दोबारा हो तो पुरानी की जगह नई
-                stage = stage[stage["Uploaded File Name"] != f.name]
-            stage = pd.concat([stage, df], ignore_index=True).fillna("")
-            total += len(df)
-        save(stage, PENDING)
-        done(f"{len(files)} फ़ाइल, {total} रिकॉर्ड 'जाँच व Approve' में भेजे गए।")
+            df = df.assign(**{"Uploaded File Name": f.name, "File Type": "admission file", "Admission Year": year, "Admission Session": session})
+            frames.append(df)
+        added, skipped = approve_new(pd.concat(frames, ignore_index=True).fillna(""))
+        ss.pop("upload_skipped", None)
+        if len(skipped):
+            ss["upload_skipped"] = (len(skipped), excel(skipped))
+        done(f"{len(files)} फ़ाइल से {added} प्रवेश Approve हुए।")
 
 
 # ---------- Photo Database ----------
@@ -483,44 +497,7 @@ def is_pg(degree):
     return d.startswith(("m", "pg", "llm", "postgrad"))
 
 
-def approve_files():
-    stage = load(PENDING)
-    if stage.empty:
-        return st.info("Approval के लिए कोई फ़ाइल बाकी नहीं है।")
-    if "Uploaded File Name" not in stage.columns:
-        stage["Uploaded File Name"] = ""
-    stage["Uploaded File Name"] = stage["Uploaded File Name"].replace("", "Manual Entry")
-    name = st.selectbox("📄 फ़ाइल चुनें", list(stage["Uploaded File Name"].unique()))
-    data = stage[stage["Uploaded File Name"] == name]
-    with st.expander("✂️ Approve से पहले Degree, Branch या Column हटाएँ"):
-        no_degree = st.multiselect("ये Degree छोड़ें", sorted(set(data["Degree"]) - {""}))
-        no_branch = st.multiselect("ये Branch छोड़ें", sorted(set(data["Branch"]) - {""}))
-        no_cols = st.multiselect("ये Column न लें", [c for c in data.columns if c not in ("Application Number", "Student Name", "Uploaded File Name")])
-    data = data[~data["Degree"].isin(no_degree) & ~data["Branch"].isin(no_branch)].drop(columns=no_cols)
-    data = data.loc[:, (data != "").any()]  # पूरी खाली columns न दिखाएँ
-    list_tools(data)
-    master = load()
-
-    key = data.get("Application Number", pd.Series("", index=data.index)).str.strip()
-    fresh = data[(key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()]
-    pg = fresh.get("Degree", pd.Series("", index=fresh.index)).map(is_pg).astype(bool)
-    for tab, part in zip(st.tabs([f"🎓 UG ({(~pg).sum()})", f"📜 PG ({pg.sum()})"]), (fresh[~pg], fresh[pg])):
-        with tab:
-            table(part[[c for c in BASIC if c in part.columns]], limit=100)
-    if len(data) > len(fresh):
-        st.warning(f"{len(data) - len(fresh)} रिकॉर्ड पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं। पुराने students का data बदलने के लिए 3.2 इस्तेमाल करें।")
-    if st.button(f"🚀 {len(fresh)} रिकॉर्ड Approve करें", type="primary", disabled=fresh.empty, use_container_width=True):
-        save(pd.concat([master, fresh.assign(Status="Admitted")], ignore_index=True).fillna(""))
-        save(stage.drop(fresh.index), PENDING)
-        done(f"{len(fresh)} प्रवेश Approve हुए।")
-
-    if switch("del" + name, "✅ पक्का, इस फ़ाइल को हटाना है", "🗑️ फ़ाइल हटाने की पुष्टि करें"):
-        if st.button(f"💥 '{name}' हटाएँ", use_container_width=True):
-            save(stage[stage["Uploaded File Name"] != name], PENDING)
-            done("फ़ाइल हटा दी गई।")
-
-
-# ---------- 3.2: 3-Column Match Update ----------
+# ---------- 3: 3-Column Match Update ----------
 def _upd_n(v):
     s = " ".join(str(v).split())
     return "" if s.lower() in ("nan", "none") else s
@@ -905,12 +882,7 @@ def match3_update():
 
 
 def page_approve():
-    choice = st.radio("Kya karna hai?", ["3.1 ✅ जाँच व Approve", "3.2 🧩 3-Column Match Update"],
-                      horizontal=True, key="approve_sub")
-    if choice.startswith("3.2"):
-        match3_update()
-    else:
-        approve_files()
+    match3_update()
 
 
 def college_logo():
@@ -2918,7 +2890,7 @@ if "user" not in ss:
             st.rerun()
     else:
         cards = "".join(f"<div class='step'><i>{n}</i><em>{icon}</em><b>{title}</b><small>{text}</small></div>" for n, (icon, title, text) in enumerate([
-            ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("✅", "जाँच", "देखें और Approve करें"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
+            ("📝", "आवेदन", "फ़ॉर्म या Excel से"), ("🧩", "Update", "3-Column Match"), ("🆔", "नंबर", "ID, Roll, Enrollment"),
             ("🎒", "सेवाएँ", "Scholarship, Promotion"), ("📊", "परिणाम", "CCE और Result")], 1))
         st.markdown(f"<h4 class='road'>प्रवेश से परिणाम तक</h4><div class='steps'>{cards}</div>", unsafe_allow_html=True)
         notice = read_json("notice_board_schema.json").get("notice_text", "")
@@ -2946,7 +2918,7 @@ pages = [p for p in MENU[dept][1] if p not in hidden]
 if not pages:
     st.info("इस विभाग के panel अभी बंद हैं।")
     st.stop()
-names = ps.get("names", {})
+names = {"जाँच व Approve": "🧩 3-Column Match Update", **ps.get("names", {})}
 page = ss.get("page") if ss.get("page") in pages else pages[0]
 buttons([(p, f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, "page")
 st.subheader(names.get(page, page))
