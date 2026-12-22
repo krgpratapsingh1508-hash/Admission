@@ -499,46 +499,20 @@ def approve_files():
     data = data[~data["Degree"].isin(no_degree) & ~data["Branch"].isin(no_branch)].drop(columns=no_cols)
     data = data.loc[:, (data != "").any()]  # पूरी खाली columns न दिखाएँ
     list_tools(data)
-    direct, merge = st.tabs(["✅ सीधे Approve", "🔀 Merge करके Approve"])
     master = load()
 
-    with direct:
-        key = data.get("Application Number", pd.Series("", index=data.index)).str.strip()
-        fresh = data[(key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()]
-        pg = fresh.get("Degree", pd.Series("", index=fresh.index)).map(is_pg).astype(bool)
-        for tab, part in zip(st.tabs([f"🎓 UG ({(~pg).sum()})", f"📜 PG ({pg.sum()})"]), (fresh[~pg], fresh[pg])):
-            with tab:
-                table(part[[c for c in BASIC if c in part.columns]], limit=100)
-        if len(data) > len(fresh):
-            st.warning(f"{len(data) - len(fresh)} रिकॉर्ड पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं। इनके लिए Merge इस्तेमाल करें।")
-        if st.button(f"🚀 {len(fresh)} रिकॉर्ड Approve करें", type="primary", disabled=fresh.empty, use_container_width=True):
-            save(pd.concat([master, fresh.assign(Status="Admitted")], ignore_index=True).fillna(""))
-            save(stage.drop(fresh.index), PENDING)
-            done(f"{len(fresh)} प्रवेश Approve हुए।")
-
-    with merge:
-        st.caption("मिलान वाले column से पुराने students ढूँढकर चुने हुए column उनमें भरे जाएँगे।")
-        cols = list(data.columns)
-        a, b = st.columns(2)
-        main_key = a.selectbox("Master का मिलान column", list(master.columns), index=list(master.columns).index("Application Number"))
-        file_key = b.selectbox("फ़ाइल का मिलान column", cols, index=cols.index("Application Number") if "Application Number" in cols else 0)
-        take = st.multiselect("कौन से column लाने हैं", [c for c in cols if c not in (file_key, "Uploaded File Name")])
-        src = data[data[file_key].str.strip() != ""].drop_duplicates(file_key)
-        src.index = src[file_key].str.strip()
-        keys = master[main_key].str.strip()
-        hit = keys.isin(src.index) & (keys != "")
-        st.metric("मिले हुए students", int(hit.sum()))
-        if hit.any() and take:
-            table(master.loc[hit, ["Application Number", "Student Name"]].assign(**{c: keys[hit].map(src[c]) for c in take if c not in ("Application Number", "Student Name")}), limit=100)
-        if st.button("🔀 Merge करके Approve करें", type="primary", disabled=not (take and hit.any()), use_container_width=True):
-            for c in take:
-                new = keys[hit].map(src[c]).fillna("")
-                if c not in master.columns:
-                    master[c] = ""
-                master.loc[new.index[new != ""], c] = new[new != ""]
-            save(master)
-            save(stage.drop(data.index[data[file_key].str.strip().isin(set(keys[hit]))]), PENDING)
-            done(f"{int(hit.sum())} students का data merge हुआ।")
+    key = data.get("Application Number", pd.Series("", index=data.index)).str.strip()
+    fresh = data[(key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()]
+    pg = fresh.get("Degree", pd.Series("", index=fresh.index)).map(is_pg).astype(bool)
+    for tab, part in zip(st.tabs([f"🎓 UG ({(~pg).sum()})", f"📜 PG ({pg.sum()})"]), (fresh[~pg], fresh[pg])):
+        with tab:
+            table(part[[c for c in BASIC if c in part.columns]], limit=100)
+    if len(data) > len(fresh):
+        st.warning(f"{len(data) - len(fresh)} रिकॉर्ड पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं। पुराने students का data बदलने के लिए 3.2 इस्तेमाल करें।")
+    if st.button(f"🚀 {len(fresh)} रिकॉर्ड Approve करें", type="primary", disabled=fresh.empty, use_container_width=True):
+        save(pd.concat([master, fresh.assign(Status="Admitted")], ignore_index=True).fillna(""))
+        save(stage.drop(fresh.index), PENDING)
+        done(f"{len(fresh)} प्रवेश Approve हुए।")
 
     if switch("del" + name, "✅ पक्का, इस फ़ाइल को हटाना है", "🗑️ फ़ाइल हटाने की पुष्टि करें"):
         if st.button(f"💥 '{name}' हटाएँ", use_container_width=True):
