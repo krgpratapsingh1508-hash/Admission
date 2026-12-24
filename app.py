@@ -2821,7 +2821,7 @@ def default_duration(degree, current):
 
 def page_settings():
     cfg, ps = read_json("pre_login_view_config.json"), read_json("portal_settings.json")
-    one, two, three, four = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists"])
+    one, two, three, four, five = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists", "🖥️ System"])
     with one:
         notice = st.text_area("सूचना पटल", read_json("notice_board_schema.json").get("notice_text", ""), height=160)
         show = switch("notice", "👁️ Login page पर दिख रहा है", "🙈 Login page से छिपा है", ps.get("show_notice", True))
@@ -2862,6 +2862,12 @@ def page_settings():
         if st.button("Lists Save करें", type="primary"):
             write_json("portal_settings.json", **lists)
             done("Lists save हो गईं।")
+    with five:
+        numbered = ps.get("system_names", False)
+        st.caption("अभी: " + ("Panel 1, Sub Panel 1.1 वाले नाम" if numbered else "असली नाम"))
+        if st.button("🔁 असली नाम वापस लाएँ" if numbered else "🔢 Panel 1, 2 वाले नाम लगाएँ", type="primary", key="system_names"):
+            write_json("portal_settings.json", system_names=not numbered)
+            done("नाम बदल गए।")
 
 
 def read_backup(f):
@@ -3218,8 +3224,9 @@ if right.button("Logout", use_container_width=True):
 
 depts = USERS[ss.user][1]
 dept = ss.get("dept") if ss.get("dept") in depts else depts[0]
+numbered = read_json("portal_settings.json").get("system_names", False)
 if len(depts) > 1:
-    buttons([(d, MENU[d][0]) for d in depts], dept, "dept")
+    buttons([(d, f"Panel {list(MENU).index(d) + 1}" if numbered else MENU[d][0]) for d in depts], dept, "dept")
 ps = read_json("portal_settings.json")
 hidden = [] if ss.user == "Admin" else ps.get("hidden", [])
 pages = [p for p in MENU[dept][1] if p not in hidden]
@@ -3228,7 +3235,9 @@ if not pages:
     st.stop()
 names = {"जाँच व Approve": "🧩 Merge File", **ps.get("names", {})}
 page = ss.get("page") if ss.get("page") in pages else pages[0]
-buttons([(p, f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, "page")
+if numbered:  # Sub Panel 1.1, 1.2 ... (छिपे panel होने पर भी number वही रहता है)
+    names = {p: f"Sub Panel {list(MENU).index(dept) + 1}.{i}" for i, p in enumerate(MENU[dept][1], 1)}
+buttons([(p, names[p] if numbered else f"{i}. {names.get(p, p)}") for i, p in enumerate(pages, 1)], page, "page")
 st.subheader(names.get(page, page))
 if "flash" in ss:
     st.success(ss.pop("flash"))
