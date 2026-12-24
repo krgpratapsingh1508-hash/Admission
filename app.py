@@ -470,8 +470,70 @@ def master_list():
     st.download_button("📥 Master list (Excel)", excel(view), "master_list.xlsx", key="upload_master_dl")
 
 
+# Excel format: (column, ज़रूरी?, क्या भरें, उदाहरण)
+ADMISSION_FORMAT = [
+    ("Application Number", True, "हर student का अलग number", "226057241"),
+    ("Student Name", True, "विद्यार्थी का पूरा नाम", "Asha Sharma"),
+    ("Father Name", False, "पिता का नाम", "Ramesh Sharma"),
+    ("Mother Name", False, "माता का नाम", "Sunita Sharma"),
+    ("Date of Birth", False, "DD-MM-YYYY", "15-07-2008"),
+    ("Gender", False, "Male / Female / Other", "Female"),
+    ("Category", False, "General / OBC / SC / ST", "OBC"),
+    ("Mobile Number", False, "10 अंक", "9999999999"),
+    ("Email ID", False, "Email", "asha@example.com"),
+    ("Address", False, "पूरा पता", "Gwalior"),
+    ("Admission Date", False, "DD-MM-YYYY", "01-07-2026"),
+    ("Degree", True, "जैसे B.A., B.Sc., M.A. (UG/PG panel इसी से तय होता है)", "B.A."),
+    ("Branch", False, "Major / Branch", "History"),
+    ("Minor Subjects", False, "Minor विषय", "Political Science"),
+    ("Vocational Subjects", False, "Vocational विषय", "Computer Application"),
+    ("MDC Subjects", False, "MDC विषय", "Economics"),
+    ("PW/Ap/CE Subjects", False, "Project / Apprenticeship / CE", "Community Engagement"),
+    ("Duration", False, "कोर्स के साल", "3"),
+    ("Current Year", False, "1st Year / 2nd Year / 3rd Year / 4th Year", "1st Year"),
+]
+
+
+def admission_format():
+    """Upload के लिए खाली Excel format + भरने का तरीका।"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Data"
+    choices = {"Gender": "Male,Female,Other", "Category": "General,OBC,SC,ST", "Current Year": ",".join(YEARS)}
+    for n, (col, required, _, _) in enumerate(ADMISSION_FORMAT, 1):
+        letter = get_column_letter(n)
+        head = sheet.cell(1, n, col)
+        head.font = Font(bold=True, color="5A1F06")
+        head.fill = PatternFill("solid", fgColor="FF9F68" if required else "FFD166")
+        sheet.column_dimensions[letter].width = max(len(col) + 4, 16)
+        for row in range(2, 1001):
+            sheet.cell(row, n).number_format = "@"  # तारीख और number जैसे लिखें वैसे रहें
+        if col in choices:
+            rule = DataValidation(type="list", formula1=f'"{choices[col]}"', allow_blank=True)
+            sheet.add_data_validation(rule)
+            rule.add(f"{letter}2:{letter}1000")
+    sheet.freeze_panes = "A2"
+    guide = book.create_sheet("भरने का तरीका")
+    guide.append(["Column", "ज़रूरी?", "क्या भरें", "उदाहरण"])
+    for col, required, text, example in ADMISSION_FORMAT:
+        guide.append([col, "हाँ" if required else "नहीं", text, example])
+    for letter, width in zip("ABCD", (24, 10, 55, 24)):
+        guide.column_dimensions[letter].width = width
+    for cell in guide[1]:
+        cell.font = Font(bold=True)
+    buf = io.BytesIO()
+    book.save(buf)
+    return buf.getvalue()
+
+
 def excel_upload():
     st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Year और Session चुनें, फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
+    st.download_button("📄 Excel Format डाउनलोड करें", admission_format(), "admission_format.xlsx", use_container_width=True)
+    st.caption("'Data' sheet में पहली लाइन (heading) न बदलें, उसके नीचे data भरें। नारंगी column ज़रूरी हैं। उदाहरण दूसरी sheet में है।")
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
