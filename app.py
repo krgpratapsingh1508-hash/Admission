@@ -338,48 +338,86 @@ def file_types():
     return read_json("portal_settings.json").get("file_types", FILE_TYPES)
 
 
+def pending_admissions():
+    """Approve के इंतज़ार वाली admission rows (PENDING फ़ाइल से)।"""
+    stage = load(PENDING)
+    if "File Type" in stage.columns:
+        stage = stage[stage["File Type"].fillna("").isin(["", "admission file"])]
+    return stage
+
+
+def pending_list():
+    """Upload हुई हर फ़ाइल नीचे दिखाएँ: Approve या Delete।"""
+    old = pending_admissions()
+    st.subheader("📋 Approve के लिए बाकी फ़ाइलें")
+    if not len(old):
+        return st.info("अभी कोई फ़ाइल Approve के लिए बाकी नहीं है।")
+    names = old.get("Uploaded File Name", pd.Series("", index=old.index)).fillna("").replace("", "पुरानी फ़ाइल")
+    for name, rows in old.groupby(names, sort=False):
+        with st.container(border=True):
+            st.markdown(f"**📄 {name}** — {len(rows)} रिकॉर्ड")
+            view = rows.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore").fillna("")
+            table(view.loc[:, (view != "").any()])
+            sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="sure_" + name)
+            a, d = st.columns(2)
+            approve = a.button("✅ Approve करें", type="primary", key="ap_" + name,
+                               disabled=sure != "Confirmation", use_container_width=True)
+            delete = d.button("🗑️ Delete करें", key="del_" + name,
+                              disabled=sure != "Confirmation", use_container_width=True)
+            if approve:
+                added, skipped = approve_new(rows)
+                save(load(PENDING).drop(rows.index), PENDING)
+                ss.pop("upload_skipped", None)
+                if len(skipped):
+                    ss["upload_skipped"] = (len(skipped), excel(skipped))
+                done(f"{name}: {added} प्रवेश Approve हुए।")
+            if delete:
+                save(load(PENDING).drop(rows.index), PENDING)
+                done(f"{name}: {len(rows)} रिकॉर्ड Delete हो गए।")
+
+
 def excel_upload():
-    st.caption("यहाँ सिर्फ़ Admission File upload होती है और सीधे Approve हो जाती है। पहले Year और Session चुनें, फिर फ़ाइल डालें।")
+    st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Year और Session चुनें, फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
     if "upload_skipped" in ss:
         count, data = ss["upload_skipped"]
         st.warning(f"{count} रिकॉर्ड नहीं जुड़े (पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं)।")
         st.download_button("⬇️ छूटे हुए रिकॉर्ड (Excel)", data, "chhoote_records.xlsx", key="upload_skipped_dl")
-    old = load(PENDING)  # पुरानी Approval में अटकी admission files
-    if "File Type" in old.columns:
-        old = old[old["File Type"].isin(["", "admission file"])]
-    if len(old) and st.button(f"✅ पहले से बाकी {len(old)} रिकॉर्ड Approve करें", use_container_width=True):
-        stage = load(PENDING)
-        added, skipped = approve_new(old)
-        save(stage.drop(old.index), PENDING)
-        if len(skipped):
-            ss["upload_skipped"] = (len(skipped), excel(skipped))
-        done(f"{added} प्रवेश Approve हुए।")
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
     session = c.selectbox("⏳ Session", ["-- चुनें --"] + ps.get("sessions", ["2026-27"]))
     if "-- चुनें --" in (year, session):
-        return st.info("दोनों विकल्प चुनने पर Upload खुलेगा।")
-    files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"], accept_multiple_files=True)
-    if st.button("📤 Upload करके Approve करें", type="primary", disabled=not files or len(files) > 5, use_container_width=True):
+        st.info("दोनों विकल्प चुनने पर Upload खुलेगा।")
+        return pending_list()
+    files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"],
+                             accept_multiple_files=True, key=f"admfiles{ss.get('adm_upload_no', 0)}")
+    if st.button("📤 Upload करें", type="primary", disabled=not files or len(files) > 5, use_container_width=True):
         frames = []
         for f in files:
             try:
                 df = read_any(f)
             except Exception as e:
                 st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
-                return
+                return pending_list()
             if "Academic Year" not in df.columns:
                 df = df.assign(**{"Academic Year": year})
             df.to_csv("last_upload.csv", index=False)
             write_json("portal_settings.json", last_upload_name=os.path.splitext(f.name)[0])
-            df = df.assign(**{"Uploaded File Name": f.name, "File Type": "admission file", "Admission Year": year, "Admission Session": session})
+            df = df.assign(**{"Uploaded File Name": f.name, "File Type": "admission file",
+                              "Admission Year": year, "Admission Session": session, "Status": "Pending"})
             frames.append(df)
-        added, skipped = approve_new(pd.concat(frames, ignore_index=True).fillna(""))
+        stage = load(PENDING)
+        if "Uploaded File Name" in stage.columns:  # वही फ़ाइल दोबारा डाली हो तो पुरानी बदल जाए
+            same = stage["Uploaded File Name"].isin([f.name for f in files])
+            if "File Type" in stage.columns:
+                same &= stage["File Type"].fillna("").isin(["", "admission file"])
+            stage = stage[~same]
+        new = pd.concat(frames, ignore_index=True)
+        save(pd.concat([stage, new], ignore_index=True).fillna(""), PENDING)
         ss.pop("upload_skipped", None)
-        if len(skipped):
-            ss["upload_skipped"] = (len(skipped), excel(skipped))
-        done(f"{len(files)} फ़ाइल से {added} प्रवेश Approve हुए।")
+        ss.adm_upload_no = ss.get("adm_upload_no", 0) + 1  # uploader खाली करें
+        done(f"{len(files)} फ़ाइल के {len(new)} रिकॉर्ड Upload हुए। अब नीचे Approve या Delete करें।")
+    pending_list()
 
 
 # ---------- Photo Database ----------
