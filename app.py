@@ -396,10 +396,10 @@ def guess_column(source, targets):
 
 
 def apply_mapping(rows, mapping):
-    """mapping = {file का column: Master का column / KEEP / DROP}"""
+    """mapping = [(file का column, Master का column / KEEP / DROP), ...]"""
     out = rows[[c for c in SYSTEM if c in rows.columns]].copy()
     # जिस column का नाम पहले से सही है, उसका data पहले
-    for source, target in sorted(mapping.items(), key=lambda m: m[0] != m[1]):
+    for source, target in sorted(mapping, key=lambda m: m[0] != m[1]):
         if target == DROP:
             continue
         name = source if target == KEEP else target
@@ -414,11 +414,17 @@ def apply_mapping(rows, mapping):
     return out
 
 
+def fixed_columns():
+    """App के fix column, जिनके सामने file का column चुनते हैं।"""
+    names = [c for c, *_ in ADMISSION_FORMAT] + ["Unique ID", "Roll No.", "Enrollment No."]
+    return [c for c in names if c not in SYSTEM]
+
+
 def admission_columns(df):
     """अपने-आप पहचान से column बदलें (Photo का नाम मिलाने के लिए)।"""
     df = clean_headings(df)
     targets = mapping_targets()
-    return apply_mapping(df, {c: guess_column(c, targets) for c in df.columns if c not in SYSTEM})
+    return apply_mapping(df, [(c, guess_column(c, targets)) for c in df.columns if c not in SYSTEM])
 
 
 def fill_master(rows):
@@ -463,27 +469,27 @@ def pending_list():
         with st.container(border=True):
             st.markdown(f"**📄 {name}** — {len(rows)} रिकॉर्ड")
             sources = [c for c in rows.columns if c not in SYSTEM and (rows[c].fillna("").astype(str).str.strip() != "").any()]
-            targets = mapping_targets()
-            st.markdown("**1️⃣ Column मिलाएँ** — 'Master में कहाँ जाएगा' पर click करके list से चुनें।")
-            samples = [next(v for v in rows[c].fillna("").astype(str) if v.strip()) for c in sources]
+            fixed, blank = fixed_columns(), "— खाली छोड़ें —"
+            guesses = {}  # app का column -> file का column (अपने-आप पहचान)
+            for c in sorted(sources, key=lambda c: c not in fixed):
+                guesses.setdefault(guess_column(c, fixed), c)
+            st.markdown("**1️⃣ Column मिलाएँ** — हर column के सामने अपनी file का column चुनें।")
             chosen = st.data_editor(
-                pd.DataFrame({"File का column": sources, "उदाहरण": samples,
-                              "Master में कहाँ जाएगा": [guess_column(c, targets) for c in sources]}),
-                column_config={"Master में कहाँ जाएगा": st.column_config.SelectboxColumn(
-                    options=[DROP, KEEP] + targets, required=True)},
-                disabled=["File का column", "उदाहरण"], hide_index=True, use_container_width=True,
-                height=min(38 + 35 * len(sources), 460), key=f"map_{name}_{'|'.join(sources)}")
-            mapping = dict(zip(sources, chosen["Master में कहाँ जाएगा"]))
-            used = [t for t in mapping.values() if t not in (DROP, KEEP)]
-            twice = sorted({t for t in used if used.count(t) > 1})
-            if twice:
-                st.warning(f"एक से ज़्यादा column इनमें जा रहे हैं: {', '.join(twice)}। पहले का खाली data दूसरे से भरेगा।")
-            ready = apply_mapping(rows, mapping)
+                pd.DataFrame({"App का column (fix)": fixed, "आपकी file का column": [guesses.get(c, blank) for c in fixed]}),
+                column_config={"आपकी file का column": st.column_config.SelectboxColumn(
+                    options=[blank] + sources, required=True)},
+                disabled=["App का column (fix)"], hide_index=True, use_container_width=True,
+                height=38 + 35 * len(fixed), key=f"map_{name}_{'|'.join(sources)}")
+            pairs = [(src, col) for col, src in zip(fixed, chosen["आपकी file का column"]) if src in sources]
+            unused = [c for c in sources if c not in {src for src, _ in pairs}]
+            if unused:
+                st.warning(f"ये column Master में नहीं जाएँगे: {', '.join(unused)}")
+            ready = apply_mapping(rows, pairs)
             st.markdown("**2️⃣ Preview** — Approve करने पर data ऐसे जाएगा।")
             table(ready.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore"))
             number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
             if not (number != "").any():
-                st.error("किसी एक column को 'Application Number' पर set करें, तभी Approve होगा।")
+                st.error("'Application Number' के सामने file का column चुनें, तभी Approve होगा।")
             ready = ready.assign(**{"Application Number": number.values})
             known = number.isin(set(load()["Application Number"].astype(str).str.strip())) & (number != "")
             fresh = (number != "") & ~known & ~number.duplicated()
