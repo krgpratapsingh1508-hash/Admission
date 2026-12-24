@@ -41,12 +41,12 @@ def college_name():
 
 
 USERS = {  # user: (password, विभाग)
+    "Admin": ("admin15master", ["Admission", "Numbers", "Services", "Exam", "Reports", "Master"]),
     "Admission": ("Admission@123", ["Admission"]),
     "Number Allotment": ("Number@123", ["Numbers"]),
     "Student Services": ("Services@123", ["Services"]),
     "Examination & Result": ("Exam@123", ["Exam"]),
     "Reports & Admin": ("Reports@123", ["Reports"]),
-    "Master Admin": ("admin15master", ["Admission", "Numbers", "Services", "Exam", "Reports", "Master"]),
 }
 MENU = {
     "Admission": ("📝 Admission", ["नया प्रवेश", "Excel Upload", "जाँच व Approve", "प्रवेश सूची"]),
@@ -2566,7 +2566,7 @@ def nep_panel(level):
     part = source.split("#" + "=== N3N4 ===\n")[1]
     offset = source[:source.index("#" + "=== N3N4 ===\n")].count("\n") + 1
     code = compile("\n" * offset + part, __file__, "exec")
-    exec(code, {"__name__": "__main__", "MASTER": df, "IS_PG": is_pg, "LEVEL": level, "ADMIN": ss.user == "Master Admin"})
+    exec(code, {"__name__": "__main__", "MASTER": df, "IS_PG": is_pg, "LEVEL": level, "ADMIN": ss.user == "Admin"})
 
 
 def locked_rules():
@@ -3127,7 +3127,9 @@ if "user" not in ss:
                 password = st.text_input("🔑 Password", type="password")
                 if st.form_submit_button("Login करें", type="primary", use_container_width=True):
                     try:  # Streamlit Secrets का password हो तो वही चलेगा
-                        real = st.secrets["passwords"][user]
+                        saved = st.secrets["passwords"]
+                        # पुराने नाम "Master Admin" वाला password भी चलेगा
+                        real = saved["Master Admin"] if user == "Admin" and "Admin" not in saved else saved[user]
                     except Exception:
                         real = USERS[user][0]
                     if password == real:
@@ -3164,7 +3166,7 @@ dept = ss.get("dept") if ss.get("dept") in depts else depts[0]
 if len(depts) > 1:
     buttons([(d, MENU[d][0]) for d in depts], dept, "dept")
 ps = read_json("portal_settings.json")
-hidden = [] if ss.user == "Master Admin" else ps.get("hidden", [])
+hidden = [] if ss.user == "Admin" else ps.get("hidden", [])
 pages = [p for p in MENU[dept][1] if p not in hidden]
 if not pages:
     st.info("इस विभाग के panel अभी बंद हैं।")
