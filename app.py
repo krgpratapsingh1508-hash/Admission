@@ -473,14 +473,18 @@ def pending_list():
             guesses = {}  # app का column -> file का column (अपने-आप पहचान)
             for c in sorted(sources, key=lambda c: c not in fixed):
                 guesses.setdefault(guess_column(c, fixed), c)
-            st.markdown("**1️⃣ Column मिलाएँ** — हर column के सामने अपनी file का column चुनें।")
-            chosen = st.data_editor(
-                pd.DataFrame({"App का column (fix)": fixed, "आपकी file का column": [guesses.get(c, blank) for c in fixed]}),
-                column_config={"आपकी file का column": st.column_config.SelectboxColumn(
-                    options=[blank] + sources, required=True)},
-                disabled=["App का column (fix)"], hide_index=True, use_container_width=True,
-                height=38 + 35 * len(fixed), key=f"map_{name}_{'|'.join(sources)}")
-            pairs = [(src, col) for col, src in zip(fixed, chosen["आपकी file का column"]) if src in sources]
+            st.markdown("**1️⃣ Column मिलाएँ** — हर column में अपनी file का column चुनें। एक बार चुना हुआ column दूसरी list में नहीं आएगा।")
+            keys = {col: f"map_{name}_{'|'.join(sources)}_{col}" for col in fixed}
+            for col, k in keys.items():
+                # दोबारा लिखने से options बदलने पर भी चुनाव बना रहता है
+                st.session_state[k] = st.session_state.get(k, guesses.get(col, blank))
+            boxes = []
+            for i, (col, k) in enumerate(keys.items()):
+                if i % 2 == 0:
+                    boxes = st.columns(2)
+                taken = {st.session_state[other] for other in keys.values() if other != k}
+                boxes[i % 2].selectbox(col, [blank] + [c for c in sources if c not in taken], key=k)
+            pairs = [(st.session_state[k], col) for col, k in keys.items() if st.session_state[k] in sources]
             unused = [c for c in sources if c not in {src for src, _ in pairs}]
             if unused:
                 st.warning(f"ये column Master में नहीं जाएँगे: {', '.join(unused)}")
