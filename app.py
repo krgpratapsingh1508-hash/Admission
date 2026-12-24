@@ -3158,18 +3158,39 @@ sky(small=True)
 left, clock, right = st.columns([3, 2, 1])
 left.markdown(f"👤 **{ss.user}**")
 with clock:  # भारत के समय वाली चलती घड़ी
-    components.html("""<div id="c" style="font:600 14px sans-serif;color:#3b1d3a;background:#fff;
-border:1px solid #ffd59a;border-radius:10px;height:38px;line-height:38px;text-align:center;white-space:nowrap"></div>
+    components.html("""<style>
+body{margin:0;font-family:'Segoe UI',Roboto,sans-serif}
+.card{display:flex;align-items:center;justify-content:center;gap:12px;height:54px;box-sizing:border-box;
+  border-radius:16px;background:linear-gradient(120deg,#ffd166,#ff8c4b);border:2px solid #fff;
+  box-shadow:inset 0 0 0 1px #ffb35c;color:#4a1800;white-space:nowrap}
+.date{display:flex;align-items:center;gap:7px}
+.day{background:#fff;border-radius:10px;width:38px;height:38px;line-height:38px;text-align:center;
+  font-size:20px;font-weight:800;color:#d9480f}
+.small{font-size:11px;font-weight:600;line-height:15px}
+.line{width:1px;height:30px;background:#4a180040}
+.time{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+.ap{font-size:11px;font-weight:700;margin-left:3px}
+</style>
+<div class="card">
+  <div class="date"><div class="day" id="d"></div><div class="small"><div id="w"></div><div id="m"></div></div></div>
+  <div class="line"></div>
+  <div><span class="time" id="t"></span><span class="ap" id="a"></span></div>
+</div>
 <script>
 function tick() {
-  const d = new Date(), z = {timeZone: "Asia/Kolkata"};
-  document.getElementById("c").textContent =
-    "📅 " + d.toLocaleDateString("en-GB", {...z, day: "2-digit", month: "short", year: "numeric"}) +
-    "  🕒 " + d.toLocaleTimeString("en-US", {...z, hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  const now = new Date();
+  const get = o => now.toLocaleString("en-US", {timeZone: "Asia/Kolkata", ...o});
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  const [time, ap] = get({hour: "2-digit", minute: "2-digit", second: "2-digit"}).split(/\\s/);
+  set("d", get({day: "2-digit"}));
+  set("w", get({weekday: "long"}));
+  set("m", get({month: "short"}) + " " + get({year: "numeric"}));
+  set("t", time);
+  set("a", ap);
 }
 tick();
 setInterval(tick, 1000);
-</script><style>body{margin:0}</style>""", height=42)
+</script>""", height=58)
 if right.button("Logout", use_container_width=True):
     ss.clear()
     st.rerun()
