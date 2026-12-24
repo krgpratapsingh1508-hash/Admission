@@ -34,6 +34,12 @@ YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
 COLLEGE = "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)"
 
 
+def session_list():
+    """Lists वाले Academic Sessions, सबसे नया सबसे पहले।"""
+    saved = read_json("portal_settings.json").get("sessions", [])
+    return sorted({str(x).strip() for x in saved if str(x).strip()}, reverse=True) or ["2026-27"]
+
+
 def college_name():
     """Settings में नाम बदला हो तो वही, वरना college का पूरा नाम।"""
     name = read_json("pre_login_view_config.json").get("system_title", "")
@@ -280,7 +286,7 @@ def page_new():
              "Date of Birth": a.text_input("Date of Birth (DD-MM-YYYY)"), "Mobile Number": b.text_input("Mobile Number"),
              "Gender": a.selectbox("Gender", ["Male", "Female", "Other"]), "Category": b.selectbox("Category", ["General", "OBC", "SC", "ST"]),
              "Degree": a.text_input("Degree (जैसे B.A.)"), "Branch": b.text_input("Branch / Subject"),
-             "Admission Session": a.selectbox("Session", read_json("portal_settings.json").get("sessions", ["2026-27"])),
+             "Admission Session": a.selectbox("Session", session_list()),
              "Admission Year": b.selectbox("Admission Year", read_json("portal_settings.json").get("admission_years", ["2026"])), "Current Year": b.selectbox("Year", YEARS),
              "Address": st.text_area("Address")}
         if st.form_submit_button("✅ जमा करें", type="primary", use_container_width=True):
@@ -598,7 +604,7 @@ def excel_upload():
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
-    session = c.selectbox("⏳ Session", ["-- चुनें --"] + ps.get("sessions", ["2026-27"]))
+    session = c.selectbox("⏳ Session", ["-- चुनें --"] + session_list())
     if "-- चुनें --" in (year, session):
         st.info("दोनों विकल्प चुनने पर Upload खुलेगा।")
         return pending_list()
@@ -3107,7 +3113,7 @@ def sky(small=False):
     logo = logo_html(path, "logo") or "<div class='logo' style='font-size:60px;line-height:110px'>🏛️</div>"
     name = college_name()
     st.markdown(f"<div class='sky{' small' if small else ''}'><div class='title'><span>{cfg.get('header_mantra', 'ॐ श्री गुरवे नमः')}</span>"
-                f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र 2026-27</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
+                f"<b>{name}</b><span>🌅 नया प्रवेश · सत्र {session_list()[0]}</span></div><span class='bird' style='animation-delay:-3s'>︶︶</span>"
                 f"<div class='sunwrap'><div class='rays'></div><div class='sun'></div>{logo}</div>"
                 "<div class='hill'></div><div class='hill two'></div>" + "</div>", unsafe_allow_html=True)
 
