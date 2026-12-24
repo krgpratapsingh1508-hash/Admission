@@ -360,9 +360,13 @@ def heading_key(value):
     return re.sub(r"[^0-9a-z]", "", str(value).lower())
 
 
-def admission_columns(df):
-    """Heading पहचानकर data को app के column में रखें (भरा हुआ data नहीं बदलता)।"""
-    # ऊपर title की लाइनें हों तो असली heading वाली row ढूँढें
+# Column mapping: हटाना / अपने नाम से रखना
+DROP, KEEP = "❌ हटाएँ", "➕ इसी नाम से रखें"
+SYSTEM = ["Academic Year", "Admission Year", "Admission Session", "Status", "File Type", "Uploaded File Name"]
+
+
+def clean_headings(df):
+    """ऊपर title की लाइनें हों तो असली heading वाली row ढूँढें, दोहरे column हटाएँ।"""
     numbers = set(ADMISSION_HEADINGS["Application Number"].split())
     if not numbers & {heading_key(c) for c in df.columns}:
         for i in range(min(15, len(df))):
@@ -371,17 +375,50 @@ def admission_columns(df):
                 df = df.iloc[i + 1:].reset_index(drop=True)
                 df.columns = [h or f"Column {n}" for n, h in enumerate(heads, 1)]
                 break
-    df = df.loc[:, ~df.columns.duplicated()].fillna("").copy()
+    return df.loc[:, ~df.columns.duplicated()].fillna("").copy()
+
+
+def mapping_targets():
+    """Dropdown में दिखने वाले column: app के, Excel format के और Master में पहले से मौजूद।"""
+    names = COLS + [c for c, *_ in ADMISSION_FORMAT] + list(load().columns)
+    return [c for c in dict.fromkeys(names) if c not in SYSTEM]
+
+
+def guess_column(source, targets):
+    """Heading पहचानकर बताएँ कि यह किस column में जाना चाहिए।"""
+    if source in targets:
+        return source
+    key = heading_key(source)
     for target, words in ADMISSION_HEADINGS.items():
-        for word in words.split():
-            for col in [c for c in df.columns if c != target and heading_key(c) == word]:
-                if target not in df.columns:
-                    df[target] = ""
-                empty = df[target].astype(str).str.strip() == ""
-                df.loc[empty, target] = df.loc[empty, col]
-    if "Application Number" in df.columns:
-        df["Application Number"] = df["Application Number"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
-    return df
+        if key and key in words.split():
+            return target
+    return next((t for t in targets if key and heading_key(t) == key), KEEP)
+
+
+def apply_mapping(rows, mapping):
+    """mapping = {file का column: Master का column / KEEP / DROP}"""
+    out = rows[[c for c in SYSTEM if c in rows.columns]].copy()
+    # जिस column का नाम पहले से सही है, उसका data पहले
+    for source, target in sorted(mapping.items(), key=lambda m: m[0] != m[1]):
+        if target == DROP:
+            continue
+        name = source if target == KEEP else target
+        values = rows[source].fillna("").astype(str).str.strip()
+        if name not in out.columns:
+            out[name] = values
+        else:  # दो column एक में: खाली जगह भरें
+            empty = out[name].fillna("").astype(str).str.strip() == ""
+            out.loc[empty, name] = values[empty]
+    if "Application Number" in out.columns:
+        out["Application Number"] = out["Application Number"].astype(str).str.replace(r"\.0$", "", regex=True)
+    return out
+
+
+def admission_columns(df):
+    """अपने-आप पहचान से column बदलें (Photo का नाम मिलाने के लिए)।"""
+    df = clean_headings(df)
+    targets = mapping_targets()
+    return apply_mapping(df, {c: guess_column(c, targets) for c in df.columns if c not in SYSTEM})
 
 
 def fill_master(rows):
@@ -392,9 +429,11 @@ def fill_master(rows):
     for _, row in rows.drop_duplicates("Application Number").iterrows():
         hit = master.index[(keys == row["Application Number"]) & (keys != "")]
         updated = False
-        for col in COLS:
+        for col in dict.fromkeys(COLS + list(rows.columns)):
             value = str(row.get(col, "")).strip()
-            if len(hit) and col != "Status" and value:
+            if len(hit) and col not in ("Status", "File Type", "Uploaded File Name") and value:
+                if col not in master.columns:
+                    master[col] = ""
                 empty = hit[master.loc[hit, col].fillna("").astype(str).str.strip() == ""]
                 if len(empty):
                     master.loc[empty, col] = value
@@ -423,15 +462,28 @@ def pending_list():
     for name, rows in old.groupby(names, sort=False):
         with st.container(border=True):
             st.markdown(f"**📄 {name}** — {len(rows)} रिकॉर्ड")
-            view = rows.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore").fillna("")
-            table(view.loc[:, (view != "").any()])
-            ready = admission_columns(rows)
+            sources = [c for c in rows.columns if c not in SYSTEM and (rows[c].fillna("").astype(str).str.strip() != "").any()]
+            targets = mapping_targets()
+            st.markdown("**1️⃣ Column मिलाएँ** — 'Master में कहाँ जाएगा' पर click करके list से चुनें।")
+            samples = [next(v for v in rows[c].fillna("").astype(str) if v.strip()) for c in sources]
+            chosen = st.data_editor(
+                pd.DataFrame({"File का column": sources, "उदाहरण": samples,
+                              "Master में कहाँ जाएगा": [guess_column(c, targets) for c in sources]}),
+                column_config={"Master में कहाँ जाएगा": st.column_config.SelectboxColumn(
+                    options=[DROP, KEEP] + targets, required=True)},
+                disabled=["File का column", "उदाहरण"], hide_index=True, use_container_width=True,
+                height=min(38 + 35 * len(sources), 460), key=f"map_{name}_{'|'.join(sources)}")
+            mapping = dict(zip(sources, chosen["Master में कहाँ जाएगा"]))
+            used = [t for t in mapping.values() if t not in (DROP, KEEP)]
+            twice = sorted({t for t in used if used.count(t) > 1})
+            if twice:
+                st.warning(f"एक से ज़्यादा column इनमें जा रहे हैं: {', '.join(twice)}। पहले का खाली data दूसरे से भरेगा।")
+            ready = apply_mapping(rows, mapping)
+            st.markdown("**2️⃣ Preview** — Approve करने पर data ऐसे जाएगा।")
+            table(ready.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore"))
             number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
             if not (number != "").any():
-                st.error("इस फ़ाइल में Application Number का column पहचाना नहीं गया। नीचे से वह column चुनें।")
-                pick = st.selectbox("Application Number वाला column", ["-- चुनें --"] + list(view.loc[:, (view != "").any()].columns), key="col_" + name)
-                if pick != "-- चुनें --":
-                    number = rows[pick].fillna("").astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+                st.error("किसी एक column को 'Application Number' पर set करें, तभी Approve होगा।")
             ready = ready.assign(**{"Application Number": number.values})
             known = number.isin(set(load()["Application Number"].astype(str).str.strip())) & (number != "")
             fresh = (number != "") & ~known & ~number.duplicated()
@@ -445,9 +497,8 @@ def pending_list():
                               disabled=sure != "Confirmation", use_container_width=True)
             if approve:
                 if not (number != "").any():
-                    st.error("Approve नहीं हुआ: पहले Application Number वाला column चुनें।")
+                    st.error("Approve नहीं हुआ: पहले Application Number वाला column set करें।")
                 else:
-                    ready.index = rows.index
                     filled = fill_master(ready[known.values])
                     added, _ = approve_new(ready)
                     left = rows.index[(number == "").values]  # बिना Number वाले pending में ही रहें
@@ -547,7 +598,7 @@ def excel_upload():
         frames = []
         for f in files:
             try:
-                df = admission_columns(read_any(f))
+                df = clean_headings(read_any(f))
             except Exception as e:
                 st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
                 return pending_list()
@@ -659,7 +710,7 @@ def photo_upload():
         st.warning(ss.pop("photo_note"))
     files = st.file_uploader("Photos या ZIP चुनें", type=["jpg", "jpeg", "png", "zip"], accept_multiple_files=True, key="photofiles")
     if st.button("💾 Photos Database में Save करें", type="primary", disabled=not files, use_container_width=True):
-        known = photo_names(pd.concat([load(), load(PENDING)], ignore_index=True).fillna(""))
+        known = photo_names(pd.concat([load(), admission_columns(load(PENDING))], ignore_index=True).fillna(""))
         saved, skipped = save_photos(files, known)
         if skipped:
             ss.photo_note = f"{len(skipped)} photo save नहीं हुईं (नाम नहीं मिला या दो students से मिलता है): " + ", ".join(skipped[:10])
