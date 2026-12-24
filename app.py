@@ -338,6 +338,73 @@ def file_types():
     return read_json("portal_settings.json").get("file_types", FILE_TYPES)
 
 
+# Excel के अलग-अलग heading -> app के column
+ADMISSION_HEADINGS = {
+    "Application Number": "applicationnumber applicationno admissionapplicationnumber admissionapplicationno appno applicationid applicationformnumber applicationformno formnumber formno",
+    "Student Name": "studentname applicantname candidatename nameofstudent nameofapplicant name",
+    "Father Name": "fathername fathersname nameoffather",
+    "Mother Name": "mothername mothersname nameofmother",
+    "Date of Birth": "dateofbirth dob birthdate",
+    "Mobile Number": "mobilenumber mobileno mobile contactnumber contactno",
+    "Email ID": "emailid email",
+    "Degree": "degree degreename coursename course classname class programme program programmename programname",
+    "Branch": "branch branchname",
+    "Current Year": "currentyear year",
+    "Roll No.": "rollno rollnumber",
+    "Enrollment No.": "enrollmentno enrollmentnumber enrolmentno enrolmentnumber",
+    "Unique ID": "uniqueid",
+}
+
+
+def heading_key(value):
+    return re.sub(r"[^0-9a-z]", "", str(value).lower())
+
+
+def admission_columns(df):
+    """Heading पहचानकर data को app के column में रखें (भरा हुआ data नहीं बदलता)।"""
+    # ऊपर title की लाइनें हों तो असली heading वाली row ढूँढें
+    numbers = set(ADMISSION_HEADINGS["Application Number"].split())
+    if not numbers & {heading_key(c) for c in df.columns}:
+        for i in range(min(15, len(df))):
+            heads = [str(v).strip() for v in df.iloc[i].fillna("")]
+            if numbers & {heading_key(v) for v in heads}:
+                df = df.iloc[i + 1:].reset_index(drop=True)
+                df.columns = [h or f"Column {n}" for n, h in enumerate(heads, 1)]
+                break
+    df = df.loc[:, ~df.columns.duplicated()].fillna("").copy()
+    for target, words in ADMISSION_HEADINGS.items():
+        for word in words.split():
+            for col in [c for c in df.columns if c != target and heading_key(c) == word]:
+                if target not in df.columns:
+                    df[target] = ""
+                empty = df[target].astype(str).str.strip() == ""
+                df.loc[empty, target] = df.loc[empty, col]
+    if "Application Number" in df.columns:
+        df["Application Number"] = df["Application Number"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+    return df
+
+
+def fill_master(rows):
+    """जो student Master में पहले से हैं, उनके सिर्फ़ खाली column भरें। लौटाता है: कितने students भरे।"""
+    master = load()
+    keys = master["Application Number"].astype(str).str.strip()
+    changed = 0
+    for _, row in rows.drop_duplicates("Application Number").iterrows():
+        hit = master.index[(keys == row["Application Number"]) & (keys != "")]
+        updated = False
+        for col in COLS:
+            value = str(row.get(col, "")).strip()
+            if len(hit) and col != "Status" and value:
+                empty = hit[master.loc[hit, col].fillna("").astype(str).str.strip() == ""]
+                if len(empty):
+                    master.loc[empty, col] = value
+                    updated = True
+        changed += updated
+    if changed:
+        save(master)
+    return changed
+
+
 def pending_admissions():
     """Approve के इंतज़ार वाली admission rows (PENDING फ़ाइल से)।"""
     stage = load(PENDING)
@@ -358,6 +425,18 @@ def pending_list():
             st.markdown(f"**📄 {name}** — {len(rows)} रिकॉर्ड")
             view = rows.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore").fillna("")
             table(view.loc[:, (view != "").any()])
+            ready = admission_columns(rows)
+            number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
+            if not (number != "").any():
+                st.error("इस फ़ाइल में Application Number का column पहचाना नहीं गया। नीचे से वह column चुनें।")
+                pick = st.selectbox("Application Number वाला column", ["-- चुनें --"] + list(view.loc[:, (view != "").any()].columns), key="col_" + name)
+                if pick != "-- चुनें --":
+                    number = rows[pick].fillna("").astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
+            ready = ready.assign(**{"Application Number": number.values})
+            known = number.isin(set(load()["Application Number"].astype(str).str.strip())) & (number != "")
+            fresh = (number != "") & ~known & ~number.duplicated()
+            st.info(f"Master में नए जुड़ेंगे: {int(fresh.sum())} · पहले से Master में: {int(known.sum())} · "
+                    f"बिना Application Number: {int((number == '').sum())} · दोहरे: {int((~fresh & ~known & (number != '')).sum())}")
             sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="sure_" + name)
             a, d = st.columns(2)
             approve = a.button("✅ Approve करें", type="primary", key="ap_" + name,
@@ -365,12 +444,16 @@ def pending_list():
             delete = d.button("🗑️ Delete करें", key="del_" + name,
                               disabled=sure != "Confirmation", use_container_width=True)
             if approve:
-                added, skipped = approve_new(rows)
-                save(load(PENDING).drop(rows.index), PENDING)
-                ss.pop("upload_skipped", None)
-                if len(skipped):
-                    ss["upload_skipped"] = (len(skipped), excel(skipped))
-                done(f"{name}: {added} प्रवेश Approve हुए।")
+                if not (number != "").any():
+                    st.error("Approve नहीं हुआ: पहले Application Number वाला column चुनें।")
+                else:
+                    ready.index = rows.index
+                    filled = fill_master(ready[known.values])
+                    added, _ = approve_new(ready)
+                    left = rows.index[(number == "").values]  # बिना Number वाले pending में ही रहें
+                    save(load(PENDING).drop(rows.index.difference(left)), PENDING)
+                    done(f"{name}: {added} नए प्रवेश Master में जुड़े, {filled} पुराने रिकॉर्ड का खाली data भरा गया।"
+                         + (f" {len(left)} बिना Application Number वाले अभी बाकी हैं।" if len(left) else ""))
             if delete:
                 save(load(PENDING).drop(rows.index), PENDING)
                 done(f"{name}: {len(rows)} रिकॉर्ड Delete हो गए।")
@@ -378,10 +461,6 @@ def pending_list():
 
 def excel_upload():
     st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Year और Session चुनें, फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
-    if "upload_skipped" in ss:
-        count, data = ss["upload_skipped"]
-        st.warning(f"{count} रिकॉर्ड नहीं जुड़े (पहले से Master में हैं, दोहरे हैं या बिना Application Number के हैं)।")
-        st.download_button("⬇️ छूटे हुए रिकॉर्ड (Excel)", data, "chhoote_records.xlsx", key="upload_skipped_dl")
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
@@ -395,7 +474,7 @@ def excel_upload():
         frames = []
         for f in files:
             try:
-                df = read_any(f)
+                df = admission_columns(read_any(f))
             except Exception as e:
                 st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
                 return pending_list()
@@ -414,7 +493,6 @@ def excel_upload():
             stage = stage[~same]
         new = pd.concat(frames, ignore_index=True)
         save(pd.concat([stage, new], ignore_index=True).fillna(""), PENDING)
-        ss.pop("upload_skipped", None)
         ss.adm_upload_no = ss.get("adm_upload_no", 0) + 1  # uploader खाली करें
         done(f"{len(files)} फ़ाइल के {len(new)} रिकॉर्ड Upload हुए। अब नीचे Approve या Delete करें।")
     pending_list()
