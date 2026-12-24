@@ -459,6 +459,17 @@ def pending_list():
                 done(f"{name}: {len(rows)} रिकॉर्ड Delete हो गए।")
 
 
+def master_list():
+    """Approve के बाद Master Database में क्या है, यहीं दिखाएँ।"""
+    master = load()
+    st.subheader(f"✅ Master Database की list — कुल {len(master)} रिकॉर्ड")
+    if not len(master):
+        return st.info("Master Database अभी खाली है।")
+    view = master.loc[:, (master.fillna("") != "").any()].iloc[::-1]  # नए रिकॉर्ड सबसे ऊपर
+    st.dataframe(view, hide_index=True, use_container_width=True)
+    st.download_button("📥 Master list (Excel)", excel(view), "master_list.xlsx", key="upload_master_dl")
+
+
 def excel_upload():
     st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Year और Session चुनें, फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
     ps = read_json("portal_settings.json")
@@ -604,6 +615,7 @@ def photo_upload():
 
 def page_upload():
     excel_upload()
+    master_list()
     st.divider()
     photo_upload()
 
