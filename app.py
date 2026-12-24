@@ -3158,7 +3158,7 @@ sky(small=True)
 left, clock, right = st.columns([2, 3, 1])
 left.markdown(f"👤 **{ss.user}**")
 with clock:  # भारत के समय वाली चलती घड़ी
-    CLOCK_STYLE = 1  # डिज़ाइन बदलने के लिए 1, 2 या 3 लिखें
+    # समय के हिसाब से design: सुबह 5-12, दोपहर 12-5, शाम 5-8, रात 8-5
     components.html("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap');
 body{margin:0;font-family:Inter,'Segoe UI',sans-serif;display:flex;justify-content:flex-end;padding:4px 6px}
@@ -3174,11 +3174,18 @@ body{margin:0;font-family:Inter,'Segoe UI',sans-serif;display:flex;justify-conte
 .s3{background:#fff;border:1.5px solid #FFD99A;border-radius:14px;overflow:hidden;gap:20px;padding-right:20px}
 .cal{align-self:stretch;width:62px;background:#FF8C4B;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
 .cal b{font-size:12px}.cal strong{font-size:25px;font-weight:800}
-.card.s__N__{display:flex}
+.s4{gap:14px;border-radius:40px;padding:0 24px 0 10px;color:#fff;background:linear-gradient(90deg,#141E46,#3B2F6B);border:1.5px solid #6C63B5}
+.s4 .sub{color:#C9C6F2}.s4 .time{color:#FFF3B0}
+.s4 .icon{background:#2B2A5E}
+.morning .s1,.noon .s3,.evening .s2,.night .s4{display:flex}
+.evening .s2{background:linear-gradient(90deg,#6A2C70,#E8656A,#FF9F55)}
+.noon .s3{border-color:#8CC8F5;background:#EAF6FF}
+.noon .cal{background:#1E88E5}
 </style>
-<div class="card s1"><div class="icon">🕒</div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="full"></span></div></div></div>
+<div class="card s1"><div class="icon">🌅</div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="full"></span></div></div></div>
 <div class="card s2"><div><b class="wd"></b><div class="sub full"></div></div><span class="line"></span><div class="time t"></div></div>
 <div class="card s3"><div class="cal"><b class="mon"></b><strong class="day"></strong></div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="yr"></span></div></div></div>
+<div class="card s4"><div class="icon">🌙</div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="full"></span></div></div></div>
 <script>
 function put(name, value) {
   document.querySelectorAll("." + name).forEach(e => e.textContent = value);
@@ -3193,10 +3200,12 @@ function tick() {
   put("day", day);
   put("mon", mon.toUpperCase());
   put("yr", yr);
+  const h = Number(now.toLocaleString("en-GB", {timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23"}));
+  document.body.className = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "noon" : h >= 17 && h < 20 ? "evening" : "night";
 }
 tick();
 setInterval(tick, 1000);
-</script>""".replace("__N__", str(CLOCK_STYLE)), height=68)
+</script>""", height=68)
 if right.button("Logout", use_container_width=True):
     ss.clear()
     st.rerun()
