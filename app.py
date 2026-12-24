@@ -3155,8 +3155,21 @@ if "user" not in ss:
     st.stop()
 
 sky(small=True)
-left, right = st.columns([4, 1])
+left, clock, right = st.columns([3, 2, 1])
 left.markdown(f"👤 **{ss.user}**")
+with clock:  # भारत के समय वाली चलती घड़ी
+    components.html("""<div id="c" style="font:600 14px sans-serif;color:#3b1d3a;background:#fff;
+border:1px solid #ffd59a;border-radius:10px;height:38px;line-height:38px;text-align:center;white-space:nowrap"></div>
+<script>
+function tick() {
+  const d = new Date(), z = {timeZone: "Asia/Kolkata"};
+  document.getElementById("c").textContent =
+    "📅 " + d.toLocaleDateString("en-GB", {...z, day: "2-digit", month: "short", year: "numeric"}) +
+    "  🕒 " + d.toLocaleTimeString("en-US", {...z, hour: "2-digit", minute: "2-digit", second: "2-digit"});
+}
+tick();
+setInterval(tick, 1000);
+</script><style>body{margin:0}</style>""", height=42)
 if right.button("Logout", use_container_width=True):
     ss.clear()
     st.rerun()
