@@ -3155,42 +3155,62 @@ if "user" not in ss:
     st.stop()
 
 sky(small=True)
-left, clock, right = st.columns([3, 2, 1])
+left, clock, right = st.columns([2, 3, 1])
 left.markdown(f"👤 **{ss.user}**")
 with clock:  # भारत के समय वाली चलती घड़ी
     components.html("""<style>
 body{margin:0;font-family:'Segoe UI',Roboto,sans-serif}
-.card{display:flex;align-items:center;justify-content:center;gap:12px;height:54px;box-sizing:border-box;
-  border-radius:16px;background:linear-gradient(120deg,#ffd166,#ff8c4b);border:2px solid #fff;
-  box-shadow:inset 0 0 0 1px #ffb35c;color:#4a1800;white-space:nowrap}
-.date{display:flex;align-items:center;gap:7px}
-.day{background:#fff;border-radius:10px;width:38px;height:38px;line-height:38px;text-align:center;
-  font-size:20px;font-weight:800;color:#d9480f}
-.small{font-size:11px;font-weight:600;line-height:15px}
-.line{width:1px;height:30px;background:#4a180040}
-.time{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
-.ap{font-size:11px;font-weight:700;margin-left:3px}
+.card{display:flex;align-items:center;justify-content:space-between;gap:10px;height:70px;box-sizing:border-box;
+  padding:0 14px;border-radius:20px;border:2px solid #ffc95c;color:#fff;white-space:nowrap;
+  background:linear-gradient(120deg,#2b1055,#6a1b4d 55%,#c2451e)}
+svg{width:54px;height:54px;flex:none}
+.hand{stroke-linecap:round;transform-origin:50px 50px}
+.info{line-height:19px}
+.greet{font-size:12px;color:#ffd978;font-weight:700}
+.date{font-size:14px;font-weight:700}
+.day{font-size:11px;opacity:.8}
+.time{display:flex;align-items:center;gap:4px}
+.box{background:linear-gradient(#fff,#ffeec9);color:#3a0f45;border-radius:9px;min-width:34px;height:38px;
+  line-height:38px;text-align:center;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;
+  box-shadow:0 3px 0 #e8a33d}
+.sec{background:linear-gradient(#ffd166,#ff9f43)}
+.ap{font-size:11px;font-weight:800;color:#ffd978;margin-left:2px}
+@media(max-width:340px){svg{display:none}}
 </style>
 <div class="card">
-  <div class="date"><div class="day" id="d"></div><div class="small"><div id="w"></div><div id="m"></div></div></div>
-  <div class="line"></div>
-  <div><span class="time" id="t"></span><span class="ap" id="a"></span></div>
+  <svg viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="46" fill="#fff8e7" stroke="#ffc95c" stroke-width="6"/>
+    <path d="M50 10v8M50 82v8M10 50h8M82 50h8" stroke="#3a0f45" stroke-width="4"/>
+    <line id="hh" class="hand" x1="50" y1="50" x2="50" y2="28" stroke="#3a0f45" stroke-width="7"/>
+    <line id="mh" class="hand" x1="50" y1="50" x2="50" y2="18" stroke="#3a0f45" stroke-width="5"/>
+    <line id="sh" class="hand" x1="50" y1="58" x2="50" y2="15" stroke="#e8481c" stroke-width="2.5"/>
+    <circle cx="50" cy="50" r="5" fill="#e8481c"/>
+  </svg>
+  <div class="info"><div class="greet" id="g"></div><div class="date" id="d"></div><div class="day" id="w"></div></div>
+  <div class="time"><div class="box" id="h"></div>:<div class="box" id="m"></div>:<div class="box sec" id="s"></div>
+    <span class="ap" id="a"></span></div>
 </div>
 <script>
 function tick() {
-  const now = new Date();
-  const get = o => now.toLocaleString("en-US", {timeZone: "Asia/Kolkata", ...o});
-  const set = (id, v) => document.getElementById(id).textContent = v;
-  const [time, ap] = get({hour: "2-digit", minute: "2-digit", second: "2-digit"}).split(/\\s/);
-  set("d", get({day: "2-digit"}));
-  set("w", get({weekday: "long"}));
-  set("m", get({month: "short"}) + " " + get({year: "numeric"}));
-  set("t", time);
-  set("a", ap);
+  const n = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Kolkata"}));
+  const h = n.getHours(), m = n.getMinutes(), s = n.getSeconds();
+  const el = id => document.getElementById(id);
+  const two = v => String(v).padStart(2, "0");
+  el("g").textContent = h < 12 ? "🌅 सुप्रभात" : h < 17 ? "☀️ नमस्कार" : "🌙 शुभ संध्या";
+  el("d").textContent = n.toLocaleDateString("en-GB", {day: "2-digit", month: "short", year: "numeric"});
+  el("w").textContent = n.toLocaleDateString("hi-IN", {weekday: "long"});
+  el("h").textContent = two(h % 12 || 12);
+  el("m").textContent = two(m);
+  el("s").textContent = two(s);
+  el("a").textContent = h < 12 ? "AM" : "PM";
+  const turn = (id, deg) => el(id).style.transform = "rotate(" + deg + "deg)";
+  turn("hh", (h % 12) * 30 + m / 2);
+  turn("mh", m * 6);
+  turn("sh", s * 6);
 }
 tick();
 setInterval(tick, 1000);
-</script>""", height=58)
+</script>""", height=74)
 if right.button("Logout", use_container_width=True):
     ss.clear()
     st.rerun()
