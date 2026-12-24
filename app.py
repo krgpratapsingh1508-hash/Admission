@@ -3158,25 +3158,45 @@ sky(small=True)
 left, clock, right = st.columns([2, 3, 1])
 left.markdown(f"👤 **{ss.user}**")
 with clock:  # भारत के समय वाली चलती घड़ी
+    CLOCK_STYLE = 1  # डिज़ाइन बदलने के लिए 1, 2 या 3 लिखें
     components.html("""<style>
-body{margin:0;font-family:'Source Sans Pro','Segoe UI',sans-serif}
-.card{display:flex;justify-content:flex-end;align-items:center;gap:10px;height:40px;
-  color:#3b1d3a;font-size:14px;white-space:nowrap}
-.time{font-weight:700;font-variant-numeric:tabular-nums}
-.line{width:1px;height:16px;background:#ffd59a}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap');
+body{margin:0;font-family:Inter,'Segoe UI',sans-serif;display:flex;justify-content:flex-end;padding:4px 6px}
+.card{display:none;align-items:center;white-space:nowrap;height:58px;box-sizing:border-box;color:#3B1C3A}
+.time{font-size:21px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:#8A6D80}
+.s1{gap:12px;background:#fff;border:1.5px solid #FFD99A;border-radius:40px;padding:0 24px 0 8px;box-shadow:0 4px 10px rgba(180,100,20,.12)}
+.icon{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;background:linear-gradient(135deg,#FFD166,#FF8C4B)}
+.s2{gap:16px;border-radius:14px;padding:0 20px;color:#fff;background:linear-gradient(90deg,#558B2F,#7CB342)}
+.s2 .sub{color:#fff}.s2 b{font-size:14px}
+.s2 .line{width:1px;height:30px;background:rgba(255,255,255,.45)}
+.s2 .time{color:#FFF3A0}
+.s3{background:#fff;border:1.5px solid #FFD99A;border-radius:14px;overflow:hidden;gap:20px;padding-right:20px}
+.cal{align-self:stretch;width:62px;background:#FF8C4B;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.cal b{font-size:12px}.cal strong{font-size:25px;font-weight:800}
+.card.s__N__{display:flex}
 </style>
-<div class="card"><span id="d"></span><span class="line"></span><span class="time" id="t"></span></div>
+<div class="card s1"><div class="icon">🕒</div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="full"></span></div></div></div>
+<div class="card s2"><div><b class="wd"></b><div class="sub full"></div></div><span class="line"></span><div class="time t"></div></div>
+<div class="card s3"><div class="cal"><b class="mon"></b><strong class="day"></strong></div><div><div class="time t"></div><div class="sub"><span class="wd"></span>, <span class="yr"></span></div></div></div>
 <script>
+function put(name, value) {
+  document.querySelectorAll("." + name).forEach(e => e.textContent = value);
+}
 function tick() {
-  const now = new Date(), zone = {timeZone: "Asia/Kolkata"};
-  document.getElementById("d").textContent = now.toLocaleDateString("en-GB",
-    {...zone, weekday: "short", day: "2-digit", month: "short", year: "numeric"});
-  document.getElementById("t").textContent = now.toLocaleTimeString("en-US",
-    {...zone, hour: "2-digit", minute: "2-digit"});
+  const now = new Date();
+  const get = o => now.toLocaleString("en-US", {timeZone: "Asia/Kolkata", ...o});
+  const day = get({day: "2-digit"}), mon = get({month: "short"}), yr = get({year: "numeric"});
+  put("t", get({hour: "2-digit", minute: "2-digit"}));
+  put("wd", get({weekday: "long"}));
+  put("full", day + " " + mon + " " + yr);
+  put("day", day);
+  put("mon", mon.toUpperCase());
+  put("yr", yr);
 }
 tick();
 setInterval(tick, 1000);
-</script>""", height=42)
+</script>""".replace("__N__", str(CLOCK_STYLE)), height=68)
 if right.button("Logout", use_container_width=True):
     ss.clear()
     st.rerun()
