@@ -3161,7 +3161,7 @@ if "user" not in ss:
     st.stop()
 
 sky(small=True)
-left, clock, right = st.columns([2, 3, 1])
+left, clock, right = st.columns([2, 3, 1], vertical_alignment="center")
 left.markdown(f"👤 **{ss.user}**")
 with clock:  # भारत के समय वाली चलती घड़ी
     # समय के हिसाब से design: सुबह 5-12, दोपहर 12-5, शाम 5-8, रात 8-5
