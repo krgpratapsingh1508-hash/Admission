@@ -275,18 +275,98 @@ def approve_new(new):
     return int(ok.sum()), new[~ok]
 
 
+GRID_HTML = """<style>
+body{margin:0;font-family:'Mukta','Noto Sans Devanagari',sans-serif;font-size:14px;color:#222}
+.wrap{height:__H__px;overflow:auto;border:1px solid #c9b3b8;border-radius:10px;background:#fff}
+table{border-collapse:collapse;min-width:100%;white-space:nowrap}
+th,td{border:1px solid #e3d4d8;padding:6px 12px;text-align:left}
+thead tr.h th{position:sticky;top:0;background:#4E1220;color:#FFF3DC;font-weight:600;height:24px;z-index:2}
+thead tr.f th{position:sticky;top:37px;background:#F4E4E7;padding:5px;z-index:2}
+input{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #d8c3c8;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+tbody tr:nth-child(odd){background:#DDF3E0}tbody tr:nth-child(even){background:#fff}
+img{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
+button{border:0;border-radius:8px;padding:7px 14px;background:#4E1220;color:#fff;font:inherit}button:disabled{opacity:.35}
+</style>
+<div class="wrap"><table><thead><tr class="h"></tr><tr class="f"></tr></thead><tbody></tbody></table></div>
+<div class="bar"><button id="prev">◀ पिछला</button><span id="info"></span><button id="next">अगला ▶</button></div>
+<script>
+const data = __DATA__, size = 100;
+let page = 0, found = data.rows;
+const make = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+const show = v => String(v).startsWith("data:image") ? Object.assign(make("img"), {src: v}) : document.createTextNode(v);
+const value = v => typeof v === "number" ? data.images[v] : v;
+const inputs = data.columns.map((name, i) => {
+  document.querySelector(".h").appendChild(make("th", name));
+  const box = make("input"); box.placeholder = "🔎 खोजें...";
+  if (name.includes("Photo")) box.style.visibility = "hidden";
+  box.oninput = () => { page = 0; filter(); };
+  document.querySelector(".f").appendChild(make("th")).appendChild(box);
+  return box;
+});
+function filter() {
+  const terms = inputs.map((box, i) => [i, box.value.trim().toLowerCase()]).filter(t => t[1]);
+  found = data.rows.filter(row => terms.every(([i, q]) => String(row[i]).toLowerCase().includes(q)));
+  draw();
+}
+function draw() {
+  const body = document.querySelector("tbody"); body.textContent = "";
+  found.slice(page * size, (page + 1) * size).forEach(row => {
+    const tr = body.appendChild(make("tr"));
+    row.forEach((v, i) => tr.appendChild(make("td")).appendChild(show(data.columns[i].includes("Photo") ? value(v) || "" : v)));
+  });
+  const pages = Math.max(1, Math.ceil(found.length / size));
+  document.getElementById("info").textContent = found.length + " records · पेज " + (page + 1) + " / " + pages;
+  document.getElementById("prev").disabled = page === 0;
+  document.getElementById("next").disabled = page >= pages - 1;
+}
+document.getElementById("prev").onclick = () => { page--; draw(); };
+document.getElementById("next").onclick = () => { page++; draw(); };
+draw();
+const top2 = document.querySelector(".h").offsetHeight + "px";  // search वाली line heading के ठीक नीचे
+document.querySelectorAll(".f th").forEach(th => th.style.top = top2);
+</script>"""
+
+
+def show_list(data, **options):
+    """हर list के लिए एक जैसी table: heading के नीचे हर column का search box।"""
+    if not isinstance(data, pd.DataFrame) or not len(data.columns):
+        return st.dataframe(data, **options)  # रंग वाली (styled) table जैसी थी वैसी
+    frame = data.fillna("").astype(str)
+    images, rows = [], frame.values.tolist()
+    for i, name in enumerate(frame.columns):
+        if "Photo" in str(name):  # एक ही तस्वीर बार-बार न भेजें
+            seen = {}
+            for row in rows:
+                if row[i].startswith("data:image"):
+                    if row[i] not in seen:
+                        seen[row[i]] = len(images)
+                        images.append(row[i])
+                    row[i] = seen[row[i]]
+    payload = json.dumps({"columns": [str(c) for c in frame.columns], "rows": rows, "images": images},
+                         ensure_ascii=False).replace("</", "<\\/")
+    height = options.get("height")
+    height = height if isinstance(height, int) else min(460, 100 + 36 * max(len(frame), 1))
+    components.html(GRID_HTML.replace("__H__", str(height)).replace("__DATA__", payload), height=height + 56)
+
+
 def search(df, key):
     q = st.text_input("🔍 नाम या Application Number से खोजें", key=key)
     if q:
         hit = df["Student Name"].str.contains(q, case=False, regex=False) | df["Application Number"].str.contains(q, case=False, regex=False)
         df = df[hit]
+    with st.expander("🔎 Column के हिसाब से खोजें"):
+        for col in st.multiselect("Column चुनें", list(df.columns), key=key + "_cols"):
+            text = st.text_input(f"{col} में खोजें", key=f"{key}_find_{col}").strip()
+            if text:
+                df = df[df[col].str.contains(text, case=False, regex=False)]
     return df
 
 
 def edit_marks(columns, key):
     df = load()
     view = search(df, key + "q")[["Application Number", "Student Name", "Degree"] + columns]
-    new = st.data_editor(view, disabled=["Application Number", "Student Name", "Degree"], hide_index=True, use_container_width=True, key=key)
+    new = st.data_editor(view, disabled=["Application Number", "Student Name", "Degree"], hide_index=True, use_container_width=True, key=f"{key}{hash(tuple(view.index))}")
     if st.button("💾 Save करें", type="primary", key=key + "s"):
         df.loc[new.index, columns] = new[columns]
         save(df)
@@ -295,13 +375,7 @@ def edit_marks(columns, key):
 
 
 def table(df, limit=300):
-    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in ["#"] + list(df.columns))
-    rows = "".join("<tr><td><i>%d</i></td>%s</tr>" % (n, "".join(f"<td>{html.escape(str(v))}</td>" for v in row))
-                   for n, row in enumerate(df.head(limit).fillna("").values.tolist(), 1))
-    if not rows:
-        rows = f"<tr><td colspan='{len(df.columns) + 1}' class='none'>🌼 अभी कोई रिकॉर्ड नहीं</td></tr>"
-    st.markdown(f"<div class='list'><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>", unsafe_allow_html=True)
-    st.caption(f"कुल {len(df)} रिकॉर्ड" + (f" · पहले {limit} दिख रहे हैं" if len(df) > limit else ""))
+    show_list(df.reset_index(drop=True).rename_axis("#").rename(lambda i: i + 1).reset_index())
     list_tools(df)
 
 
@@ -594,7 +668,7 @@ def master_list():
     if not len(master):
         return st.info("Master Database अभी खाली है।")
     view = master.loc[:, (master.fillna("") != "").any()].iloc[::-1]  # नए रिकॉर्ड सबसे ऊपर
-    st.dataframe(view, hide_index=True, use_container_width=True)
+    show_list(view, hide_index=True, use_container_width=True)
     st.download_button("📥 Master list (Excel)", excel(view), "master_list.xlsx", key="upload_master_dl")
 
 
@@ -971,7 +1045,7 @@ def match3_update():
         preview = g.head(10).copy()
         preview.columns = [f"Col {k}" for k in range(1, preview.shape[1] + 1)]
         preview.insert(0, "Line", [n + 1 for n in preview.index])
-        st.dataframe(preview, hide_index=True, use_container_width=True)
+        show_list(preview, hide_index=True, use_container_width=True)
         h = st.selectbox("Heading line चुनें", opts, index=None, placeholder="पहले Heading वाली line चुनें",
                          format_func=lambda j: f"Line {g.index[j] + 1}: " + " | ".join(v for v in g.iloc[j] if v)[:150],
                          key=f"m3_hdr_{rc}_{i}_{f.name}")
@@ -1103,7 +1177,7 @@ def match3_update():
                                                      ("छूटी file rows", len(problems)), ("DB में बिना match", len(db_unmatched))]):
         box.metric(label, number)
     if changes:
-        st.dataframe(pd.DataFrame(changes).astype(str), hide_index=True, use_container_width=True, height=320)
+        show_list(pd.DataFrame(changes).astype(str), hide_index=True, use_container_width=True, height=320)
     # 🟢🔴 Save se pehle poori list: sahi match = hari row, galat = laal row
     st.markdown("**📋 File ki list (save karne se pehle jaanch lein)**")
     info = pd.DataFrame([{"Result": "✅ Sahi" if ok_ else "❌ Galat", "Karan": why, "File": m[0], "Line": m[1]}
@@ -1119,7 +1193,7 @@ def match3_update():
     if show != "Sabhi":
         view = view[view["Result"] == ("✅ Sahi" if show == "Sirf sahi" else "❌ Galat")]
     pd.set_option("styler.render.max_elements", max(262144, view.size))
-    st.dataframe(view.style.apply(
+    show_list(view.style.apply(
         lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Sahi" else "#ffc7ce")] * len(row),
         axis=1), hide_index=True, use_container_width=True, height=420)
     # ✏️ Galat rows yahin sudharein: value badalte hi row dobara match hoti hai aur 💚 ho jati hai
@@ -1178,7 +1252,7 @@ def match3_update():
         st.download_button(f"⬇️ DB ke bina match students Excel me ({len(dun)})",
                            excel(dun), "db_bina_match.xlsx", key=f"m3_dbun_{fk}")
     pd.set_option("styler.render.max_elements", max(262144, dbv.size))
-    st.dataframe(dbv.style.apply(
+    show_list(dbv.style.apply(
         lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Match hua" else "#ffc7ce")] * len(row),
         axis=1), hide_index=True, use_container_width=True, height=420)
 
@@ -2633,7 +2707,7 @@ def nep_panel(level):
     part = source.split("#" + "=== N3N4 ===\n")[1]
     offset = source[:source.index("#" + "=== N3N4 ===\n")].count("\n") + 1
     code = compile("\n" * offset + part, __file__, "exec")
-    exec(code, {"__name__": "__main__", "MASTER": df, "IS_PG": is_pg, "LEVEL": level, "ADMIN": ss.user == "Admin"})
+    exec(code, {"__name__": "__main__", "MASTER": df, "IS_PG": is_pg, "LEVEL": level, "ADMIN": ss.user == "Admin", "show_list": show_list})
 
 
 def locked_rules():
@@ -2731,13 +2805,13 @@ def page_master():
     first = [c for c in ["S.No.", "📷 Photo", "Academic Year", "Admission Year", "Admission Session"] if c in grid.columns]
     grid = grid[first + [c for c in grid.columns if c not in first]]
     pictures = {"📷 Photo": st.column_config.ImageColumn("📷 Photo", width="small")}
-    mode = "view" if lock else ss.get("mode", "delete")
+    mode = "view" if lock else ss.get("mode", "view")
     if not lock:
-        buttons([("delete", "🗑️ Delete Table"), ("edit", "✏️ Edit Table")], mode, "mode")
+        buttons([("view", "🔎 Search Table"), ("delete", "🗑️ Delete Table"), ("edit", "✏️ Edit Table")], mode, "mode")
     edited = view
     version = f"{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}"
     if mode == "view":
-        st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
+        show_list(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
     elif mode == "delete":
         st.caption("🔴 जिस रो को डिलीट करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (रो लाल हो जाएगी), फिर Delete बटन दबाएं।")
         with st.container(key="seltable"):
@@ -2971,7 +3045,7 @@ def extra_columns_tool():
     if not filled:
         st.info("कोई फालतू column नहीं है।")
         return
-    st.dataframe(pd.DataFrame({"Column": list(filled), "भरी हुई rows": list(filled.values())}), hide_index=True)
+    show_list(pd.DataFrame({"Column": list(filled), "भरी हुई rows": list(filled.values())}), hide_index=True)
     empty = [c for c, n in filled.items() if not n]
     drop = st.multiselect("हटाने वाले column (खाली वाले पहले से चुने हैं)", list(filled), default=empty, key="extradrop")
     sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="extra_sure_" + str(len(filled)))
@@ -4549,7 +4623,7 @@ def process_panel_validation(df_panel, prefix, allowed_degrees, master_rules=Non
     
     # स्क्रीन पर सीरियल नंबर 1 से शुरू करना
     df_filtered.index = range(1, len(df_filtered) + 1)
-    st.dataframe(df_filtered.style.apply(cell_styler, axis=None), height=500, use_container_width=True)
+    show_list(df_filtered.style.apply(cell_styler, axis=None), height=500, use_container_width=True)
 
     # approved_keys सेट पहले से निकाल लेना ताकि एक्सेल डाउनलोड और नीचे की लिस्ट दोनों इस्तेमाल कर सकें
     all_approvals_now = get_all_approvals(prefix)
@@ -4674,7 +4748,7 @@ def process_panel_validation(df_panel, prefix, allowed_degrees, master_rules=Non
                         out.append("")
                 return out
 
-            st.dataframe(
+            show_list(
                 _bl_show.style.apply(_bl_styler, axis=1),
                 hide_index=True,
                 use_container_width=True,
@@ -4713,7 +4787,7 @@ def process_panel_validation(df_panel, prefix, allowed_degrees, master_rules=Non
                 _stu["🔵 खाली कॉलम"] = _bl_rows.apply(
                     lambda r: ", ".join(_c for _c in _bl_cols if r[f"__b__{_c}"]), axis=1
                 ).values
-                st.dataframe(_stu, hide_index=True, use_container_width=True, height=min(38 * (len(_stu) + 1) + 3, 500))
+                show_list(_stu, hide_index=True, use_container_width=True, height=min(38 * (len(_stu) + 1) + 3, 500))
 
 
     # =====================================================================
@@ -4767,7 +4841,7 @@ def process_panel_validation(df_panel, prefix, allowed_degrees, master_rules=Non
             for sk, ab, at in all_approvals_now
         ]
         approved_display_df = pd.DataFrame(approved_rows)
-        st.dataframe(approved_display_df, use_container_width=True, hide_index=True)
+        show_list(approved_display_df, use_container_width=True, hide_index=True)
         panel_orientation = st.radio(
             "🖨️ प्रिंट ओरिएंटेशन चुनें:",
             options=["📄 Portrait (सीधा)", "📃 Landscape (आड़ा)"],
@@ -5214,7 +5288,7 @@ if LEVEL == "UG":
     st.title("🎓 Undergraduate (UG) चेकिंग एवं त्रुटि सुधार पैनल")
     if is_panel_hidden("p3") and not is_admin_session:
         st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
-        st.dataframe(pd.DataFrame(), use_container_width=True)
+        show_list(pd.DataFrame(), use_container_width=True)
         st.stop()
     df_ug = load_permanent_data("UG")
     
@@ -5318,7 +5392,7 @@ elif LEVEL == "PG":
     st.title("📜 Postgraduate (PG) चेकिंग एवं त्रुटि सुधार पैनल")
     if is_panel_hidden("p4") and not is_admin_session:
         st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
-        st.dataframe(pd.DataFrame(), use_container_width=True)
+        show_list(pd.DataFrame(), use_container_width=True)
         st.stop()
     df_pg = load_permanent_data("PG")
     if df_pg is None or df_pg.empty: 
@@ -5329,7 +5403,7 @@ elif LEVEL == "N5":
     st.markdown("### 📊 Dashboard - डिग्री-वाइज लाइव काउंटर एवं विस्तृत डेटा समीक्षा")
     if is_panel_hidden("p5") and not is_admin_session:
         st.warning("🔒 यह पैनल फिलहाल Admin द्वारा Hide किया गया है। डेटा उपलब्ध नहीं है।")
-        st.dataframe(pd.DataFrame(), use_container_width=True)
+        show_list(pd.DataFrame(), use_container_width=True)
         st.stop()
     st.write("नीचे दिए गए टैब पर क्लिक करें, फिर बटन चुनकर 'विषय समरी' या 'छात्रों की फुल लिस्ट' को पूरी स्क्रीन पर देखें।")
     
@@ -5542,7 +5616,7 @@ elif LEVEL == "N5":
                             # ताकि पूरी लिस्ट एक बार में दिखे और स्क्रॉल न करना पड़े
                             if _show_summary:
                                 dynamic_height = min(38 * (len(counts) + 1) + 3, 2000)
-                                st.dataframe(
+                                show_list(
                                     counts.style.apply(row_styler, axis=1), 
                                     hide_index=True, 
                                     use_container_width=True,
@@ -5742,7 +5816,7 @@ elif LEVEL == "N5":
                             with dm3:
                                 st.metric("🔵 कुल खाली सेल (सभी श्रेणी)", int(_db_core[_blank_cols].to_numpy().sum()))
 
-                            st.dataframe(
+                            show_list(
                                 db_summary.style.apply(_db_cell_styler, axis=1),
                                 hide_index=True,
                                 use_container_width=True,
@@ -5783,7 +5857,7 @@ elif LEVEL == "N5":
                             db_summary = pd.concat([db_summary, pd.DataFrame([{
                                 "Degree (डिग्री)": "कुल योग (GRAND TOTAL)", "Branch (ब्रांच)": "",
                                 "कुल छात्र (Total)": int(db_summary["कुल छात्र (Total)"].sum())}])], ignore_index=True)
-                            st.dataframe(
+                            show_list(
                                 db_summary,
                                 hide_index=True,
                                 use_container_width=True,
@@ -5964,7 +6038,7 @@ elif LEVEL == "N5":
                         return s_df
                 
                     # full screen view table render
-                    st.dataframe(
+                    show_list(
                         df_to_show.style.apply(full_table_styler, axis=None),
                         height=550,
                         use_container_width=True
@@ -6020,7 +6094,7 @@ elif LEVEL == "N5":
                             return ['background-color: #d4edda; color: #155724; font-weight: bold; border: 1px solid #28a745;'] * len(row)
 
                         branch_dyn_height = min(38 * (len(branch_summary_df) + 1) + 3, 1500)
-                        st.dataframe(
+                        show_list(
                             branch_summary_df.style.apply(branch_summary_row_styler, axis=1),
                             hide_index=True,
                             use_container_width=True,
@@ -6048,7 +6122,7 @@ elif LEVEL == "N5":
                             _approved_students_df = df_to_show.loc[[i for i, _, _ in _approved_hits]].copy()
                             _approved_students_df.insert(0, "✅ Approve किया (By)", [a[1] for a in _approved_hits])
                             _approved_students_df.insert(1, "🕒 Approve समय", [a[2] for a in _approved_hits])
-                            st.dataframe(_approved_students_df, use_container_width=True, hide_index=True)
+                            show_list(_approved_students_df, use_container_width=True, hide_index=True)
                             _dash_orientation = st.radio(
                                 "🖨️ प्रिंट ओरिएंटेशन चुनें:",
                                 options=["📄 Portrait (सीधा)", "📃 Landscape (आड़ा)"],
