@@ -384,6 +384,16 @@ def filter_bar(df, key):
     if text:
         cells = df[list(df.columns) if where == every else [where]].fillna("").astype(str)
         df = df[cells.apply(lambda col: col.str.contains(text, case=False, regex=False)).any(axis=1)]
+    if len(df.columns) <= 8:  # छोटी table: हर column का अलग filter, एक ही line में
+        st.markdown(f"""<style>.st-key-{key}_cf [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap;overflow-x:auto}}
+.st-key-{key}_cf [data-testid="stColumn"]{{min-width:150px!important;flex:1 0 150px!important}}</style>""",
+                    unsafe_allow_html=True)
+        with st.container(key=key + "_cf"):
+            for box, name in zip(st.columns(len(df.columns)), list(df.columns)):
+                choices = sorted(set(df[name].fillna("").astype(str)) - {""})
+                picked = box.multiselect(name, choices, key=f"{key}_col_{name}", placeholder="सभी")
+                if picked:
+                    df = df[df[name].fillna("").astype(str).isin(picked)]
     if by in df.columns:
         values = df[by].fillna("").astype(str)
         numbers = pd.to_numeric(values, errors="coerce")
