@@ -2948,6 +2948,22 @@ def photos(numbers):
     return [picture or default for picture in student_photos(numbers)]
 
 
+# इन column के शब्दों से app मिलान/गणना करता है, इसलिए इनके अक्षर नहीं बदलते
+NO_CASE = ["Application Number", "Academic Year", "Current Year", "Duration", "Result Status",
+           "Promotion Status", "CCE Attendance Status", "File Type", "Uploaded File Name"]
+
+
+def change_case(value, mode):
+    """mode: upper = सब CAPITAL, lower = सब small, title = हर शब्द का पहला अक्षर Capital।"""
+    text = str(value)
+    if mode == "upper":
+        return text.upper()
+    if mode == "lower":
+        return text.lower()
+    # "1st", "2nd" जैसे शब्द वैसे ही रहें (अंक के बाद वाला अक्षर Capital नहीं होता)
+    return re.sub(r"(?<![A-Za-z0-9'])[A-Za-z]+(?:'[A-Za-z]+)*", lambda m: m.group().capitalize(), text.lower())
+
+
 def page_master():
     df = load()
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", False)
@@ -3043,6 +3059,29 @@ def page_master():
                 df.loc[h, c] = df.loc[h, c].str.replace(pattern, lambda _: repl, case=case, regex=True)
             save(df)
             done(f"{total} cells बदल दिए गए।")
+
+    with st.expander("🔠 अक्षर बदलें (CAPITAL / small / Normal)"):
+        allowed = [c for c in df.columns if c not in NO_CASE]
+        usual = [c for c in ["Student Name", "Father Name", "Mother Name", "Address"] if c in allowed]
+        every = switch("caseall", "✅ सभी Column चुने हैं", "⬜ सभी Column चुनें")
+        chosen = allowed if every else st.multiselect("किन Column में बदलना है", allowed, default=usual, key="case_cols")
+        styles = {"🔠 सब CAPITAL (PRIYA SHARMA)": "upper", "🔡 सब small (priya sharma)": "lower",
+                  "🔤 Normal (Priya Sharma)": "title"}
+        mode_name = st.radio("कैसे लिखना है", list(styles), horizontal=True, key="case_mode")
+        fresh = df[chosen].fillna("").astype(str).apply(lambda col: col.map(lambda v: change_case(v, styles[mode_name])))
+        differ = fresh != df[chosen].fillna("").astype(str)
+        total = int(differ.to_numpy().sum()) if chosen else 0
+        st.caption(f"{total} cells बदलेंगे")
+        if total:
+            rows = differ.any(axis=1)
+            st.caption("बदलने के बाद ऐसा दिखेगा (पहले 5 record):")
+            st.dataframe(fresh[rows].head(5), hide_index=True, use_container_width=True)
+        if lock:
+            st.info("बदलने के लिए ऊपर से Data Lock खोलें।")
+        if st.button("✔️ Master Data में बदलें", type="primary", disabled=lock or not total, key="case_go"):
+            df[chosen] = fresh
+            save(df)
+            done(f"{total} cells के अक्षर बदल दिए गए।")
 
 
 def p15_heading(text, note):
