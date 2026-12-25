@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sqlite3
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -371,6 +372,121 @@ def show_list(data, **options):
     height = options.get("height")
     height = height if isinstance(height, int) else min(460, 100 + 36 * max(len(frame), 1))
     components.html(GRID_HTML.replace("__H__", str(height)).replace("__DATA__", payload), height=height + 56)
+
+
+EDIT_GRID_HTML = """<!doctype html><meta charset="utf-8"><style>
+body{margin:0;font-family:'Mukta','Noto Sans Devanagari',sans-serif;font-size:14px;color:#222}
+.wrap{overflow:auto;border:1px solid #c9b3b8;border-radius:10px;background:#fff}
+table{border-collapse:collapse;min-width:100%;white-space:nowrap}
+th,td{border:1px solid #e3d4d8;padding:6px 12px;text-align:left}
+thead tr.h th{position:sticky;top:0;background:#4E1220;color:#FFF3DC;font-weight:600;height:24px;z-index:2;cursor:pointer}
+thead tr.f th{position:sticky;top:37px;background:#F4E4E7;padding:5px;z-index:2}
+input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #d8c3c8;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+tbody tr:nth-child(odd){background:#DDF3E0}tbody tr:nth-child(even){background:#fff}
+td.edit{padding:3px 5px}td.edit input,td.edit select{border-color:#E0A100;background:#FFFBEA}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
+button{border:0;border-radius:8px;padding:7px 14px;background:#4E1220;color:#fff;font:inherit}button:disabled{opacity:.35}
+</style>
+<div class="wrap"><table><thead><tr class="h"></tr><tr class="f"></tr></thead><tbody></tbody></table></div>
+<div class="bar"><button id="prev">◀ पिछला</button><span id="info"></span><button id="next">अगला ▶</button></div>
+<script>
+const size = 100, edits = {};
+let args, last = "", rows = [], found = [], page = 0, order = {column: -1, way: 0}, inputs = [], timer;
+const compare = new Intl.Collator(["hi", "en"], {numeric: true, sensitivity: "base"}).compare;
+const make = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+const post = (type, extra) => window.parent.postMessage(Object.assign({isStreamlitMessage: true, type}, extra), "*");
+const send = () => post("streamlit:setComponentValue", {dataType: "json", value: {edits, shown: found}});
+function head() {
+  args.columns.forEach((name, i) => {
+    const th = document.querySelector(".h").appendChild(make("th", args.labels[name] || name));
+    const arrow = th.appendChild(make("span", " ⇅"));
+    arrow.className = "arrow";
+    th.onclick = () => {
+      order = order.column !== i ? {column: i, way: 1} : order.way === 1 ? {column: i, way: -1} : {column: -1, way: 0};
+      document.querySelectorAll(".arrow").forEach(a => a.textContent = " ⇅");
+      if (order.column === i) arrow.textContent = order.way === 1 ? " ▲" : " ▼";
+      page = 0; filter(); send();
+    };
+    const box = make("input"); box.placeholder = "🔎 खोजें...";
+    box.oninput = () => { page = 0; filter(); clearTimeout(timer); timer = setTimeout(send, 700); };
+    document.querySelector(".f").appendChild(make("th")).appendChild(box);
+    inputs.push(box);
+  });
+}
+function filter() {
+  const terms = inputs.map((box, i) => [i, box.value.trim().toLowerCase()]).filter(t => t[1]);
+  found = rows.map((r, n) => n).filter(n => terms.every(([i, q]) => rows[n][i].toLowerCase().includes(q)));
+  if (order.way) found.sort((a, b) => order.way * compare(rows[a][order.column], rows[b][order.column]));
+  draw();
+}
+function cell(n, i) {
+  const name = args.columns[i], td = make("td");
+  if (args.locked.includes(name)) { td.textContent = rows[n][i]; return td; }
+  td.className = "edit";
+  const options = args.choices[name];
+  const field = make(options ? "select" : "input");
+  if (options) [...new Set(["", ...options, rows[n][i]])].forEach(o => field.appendChild(make("option", o)).value = o);
+  field.value = rows[n][i];
+  field.dataset.column = i;
+  field.onchange = () => { rows[n][i] = field.value; (edits[n] = edits[n] || {})[name] = field.value; send(); };
+  field.onkeydown = e => {  // Enter: अगली row का वही खाना
+    if (e.key !== "Enter") return;
+    const next = td.parentNode.nextSibling;
+    if (next) next.querySelector('[data-column="' + i + '"]').focus(); else field.blur();
+  };
+  td.appendChild(field);
+  return td;
+}
+function draw() {
+  const body = document.querySelector("tbody"); body.textContent = "";
+  const pages = Math.max(1, Math.ceil(found.length / size));
+  page = Math.min(page, pages - 1);
+  found.slice(page * size, (page + 1) * size).forEach(n => {
+    const tr = body.appendChild(make("tr"));
+    args.columns.forEach((name, i) => tr.appendChild(cell(n, i)));
+  });
+  document.getElementById("info").textContent = found.length + " records · पेज " + (page + 1) + " / " + pages;
+  document.getElementById("prev").disabled = page === 0;
+  document.getElementById("next").disabled = page >= pages - 1;
+}
+document.getElementById("prev").onclick = () => { page--; draw(); };
+document.getElementById("next").onclick = () => { page++; draw(); };
+window.addEventListener("message", event => {
+  if (event.data.type !== "streamlit:render") return;
+  const text = JSON.stringify(event.data.args);
+  if (text === last) return;  // वही data: टाइपिंग और cursor न छेड़ें
+  const first = !last;
+  last = text; args = event.data.args;
+  rows = args.rows.map(r => r.slice());
+  Object.entries(edits).forEach(([n, cells]) => Object.entries(cells).forEach(([name, v]) => rows[n][args.columns.indexOf(name)] = v));
+  if (first) head();
+  document.querySelector(".wrap").style.height = args.height + "px";
+  filter();
+  const top = document.querySelector(".h").offsetHeight + "px";  // search वाली line heading के ठीक नीचे
+  document.querySelectorAll(".f th").forEach(th => th.style.top = top);
+  post("streamlit:setFrameHeight", {height: args.height + 56});
+});
+post("streamlit:componentReady", {apiVersion: 1});
+</script>"""
+
+
+def grid_edit(view, key, locked, choices=None, labels=None):
+    """भरने वाली table: हर column पर sort और search। लौटाता है (सारी rows, अभी दिख रही rows)।"""
+    folder = os.path.join(tempfile.gettempdir(), "portal_edit_grid")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
+        f.write(EDIT_GRID_HTML)
+    component = components.declare_component("portal_edit_grid", path=folder)
+    data = view.fillna("").astype(str)
+    rows = data.values.tolist()
+    value = component(columns=list(data.columns), rows=rows, locked=locked, choices=choices or {}, labels=labels or {},
+                      height=min(460, 100 + 42 * max(len(rows), 1)),
+                      key=f"{key}{hash((tuple(data.index), str(rows)))}", default=None) or {}
+    for n, cells in value.get("edits", {}).items():
+        for name, text in cells.items():
+            data.iat[int(n), data.columns.get_loc(name)] = text
+    shown = value.get("shown")
+    return data, data if shown is None else data.iloc[shown]
 
 
 def filter_bar(df, key):
@@ -2613,10 +2729,10 @@ def page_cce():
     cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
     if "Remark" not in df.columns:
         df["Remark"] = ""
-    view = filter_bar(keep.reindex(columns=cols).fillna(""), "ccebar")
-    new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}{hash(tuple(view.index))}",
-                         column_config={"CCE Marks Obtained": st.column_config.TextColumn(f"CCE Marks (Max {maximum})"),
-                                        "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance", options=["Present", "Absent", "Detained"])})
+    view = keep.reindex(columns=cols).fillna("")
+    new, shown = grid_edit(view, f"cce{column}{subject}{year}{degree}", locked=cols[:4],
+                           choices={"CCE Attendance Status": ["Present", "Absent", "Detained"]},
+                           labels={"CCE Marks Obtained": f"CCE Marks (Max {maximum})", "CCE Attendance Status": "Attendance"})
     if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
         new = new.fillna("")
         marks = new["CCE Marks Obtained"].str.strip()
@@ -2627,13 +2743,23 @@ def page_cce():
             df.loc[new.index, cols[4:]] = new[cols[4:]]
             save(df)
             done("CCE अंक save हो गए।")
-    list_tools(new)
+    list_tools(shown)  # Print / Excel में वही जो table में दिख रहा है
     
 
 
 def page_result():
     st.caption("Result Status में Pass, Fail या ATKT लिखें।")
-    edit_marks(["Marks Obtained", "Result Status"], "res")
+    df = load()
+    columns = ["Marks Obtained", "Result Status"]
+    locked = ["Application Number", "Student Name", "Degree"]
+    if df.empty:
+        return st.info("अभी कोई प्रवेश नहीं है।")
+    new, shown = grid_edit(df[locked + columns], "res", locked)
+    if st.button("💾 Save करें", type="primary", key="ress"):
+        df.loc[new.index, columns] = new[columns]
+        save(df)
+        done("Result save हो गया।")
+    list_tools(shown)
 
 
 SUBJECT_COLS = [("Branch", "📘 Major / Branch"), ("Minor Subjects", "📗 Minor"), ("Vocational Subjects", "🛠️ Vocational"),
