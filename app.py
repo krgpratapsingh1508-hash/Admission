@@ -148,7 +148,7 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 .stApp [class*="st-key-off_"] .stButton button{background:#FFF3DC!important;border:2px dashed #E59A3C!important}
 [class*="st-key-on_p"],[class*="st-key-off_p"]{margin-top:28px}
 [data-testid="stDataFrame"]{position:relative}
-[data-testid="stDataFrame"]::after{content:"";position:absolute;top:0;left:0;right:0;height:37px;z-index:20;touch-action:pan-y}
+[data-testid="stDataFrame"]::after{content:"";position:absolute;top:0;left:0;right:0;height:37px;z-index:20;touch-action:pan-y;background:linear-gradient(90deg,#FFD166,#FF9F55);mix-blend-mode:multiply}
 .st-key-seltable [data-testid="stDataFrame"]::after{left:46px}  /* "सभी चुनें" वाला box खुला रहे */
 .p15h{font-size:20px;font-weight:700;color:#6B1A2E;padding-bottom:8px;border-bottom:4px double #C9A24B;margin:6px 0 14px}
 .p15i{background:#EAF3FF;border-radius:10px;padding:14px 16px;color:#14489B;margin-bottom:12px}.p15i code{background:transparent;color:#14489B}
@@ -158,8 +158,6 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 .hb1{font-size:23px;padding:16px 22px;background:linear-gradient(135deg,#1a3c6e,#2f5fb3 60%,#5b4bdb)}
 .hb2{font-size:20px;padding:13px 20px;background:linear-gradient(135deg,#1f4d8f,#3468c4 60%,#6a5be0)}
 .hb3{font-size:18px;padding:11px 18px;background:linear-gradient(135deg,#2b5aa8,#4a6fd6 60%,#6a5be0)}
-.stApp .list.n5{border-color:#1a3c6e}.stApp .list.n5 th{background:#1a3c6e;color:#fff}
-.stApp .list.n5 tr:nth-child(even) td{background:#f1f5fc}
 .stApp .st-key-n5 [data-testid="stMetric"]{border-color:#b7c7ee;border-top:5px solid #5b4bdb;background:#eef3ff}
 .stApp .st-key-n5 button[data-testid^="stBaseButton-primary"]{background:linear-gradient(135deg,#1a3c6e,#5b4bdb)!important}
 .stApp .st-key-n5 button[data-testid^="stBaseButton-primary"] p{color:#fff!important}
@@ -278,16 +276,16 @@ def approve_new(new):
 
 GRID_HTML = """<style>
 body{margin:0;font-family:'Mukta','Noto Sans Devanagari',sans-serif;font-size:14px;color:#222}
-.wrap{height:__H__px;overflow:auto;border:1px solid #c9b3b8;border-radius:10px;background:#fff}
+.wrap{height:__H__px;overflow:auto;border:2px solid #FFD38A;border-radius:10px;background:#fff}
 table{border-collapse:collapse;min-width:100%;white-space:nowrap}
-th,td{border:1px solid #e3d4d8;padding:6px 12px;text-align:left}
-thead tr.h th{position:sticky;top:0;background:#4E1220;color:#FFF3DC;font-weight:600;height:24px;z-index:2}
-thead tr.f th{position:sticky;top:37px;background:#F4E4E7;padding:5px;z-index:2}
-input{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #d8c3c8;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
-tbody tr:nth-child(odd){background:#DDF3E0}tbody tr:nth-child(even){background:#fff}
+th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
+thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2}
+thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
+input{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 img{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
-button{border:0;border-radius:8px;padding:7px 14px;background:#4E1220;color:#fff;font:inherit}button:disabled{opacity:.35}
+button{border:0;border-radius:8px;padding:7px 14px;background:#FFD166;color:#5A1F06;font:inherit;font-weight:700}button:disabled{opacity:.35}
 </style>
 <div class="wrap"><table><thead><tr class="h"></tr><tr class="f"></tr></thead><tbody></tbody></table></div>
 <div class="bar"><button id="prev">◀ पिछला</button><span id="info"></span><button id="next">अगला ▶</button></div>
@@ -376,16 +374,16 @@ def show_list(data, **options):
 
 EDIT_GRID_HTML = """<!doctype html><meta charset="utf-8"><style>
 body{margin:0;font-family:'Mukta','Noto Sans Devanagari',sans-serif;font-size:14px;color:#222}
-.wrap{overflow:auto;border:1px solid #c9b3b8;border-radius:10px;background:#fff}
+.wrap{overflow:auto;border:2px solid #FFD38A;border-radius:10px;background:#fff}
 table{border-collapse:collapse;min-width:100%;white-space:nowrap}
-th,td{border:1px solid #e3d4d8;padding:6px 12px;text-align:left}
-thead tr.h th{position:sticky;top:0;background:#4E1220;color:#FFF3DC;font-weight:600;height:24px;z-index:2;cursor:pointer}
-thead tr.f th{position:sticky;top:37px;background:#F4E4E7;padding:5px;z-index:2}
-input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #d8c3c8;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
-tbody tr:nth-child(odd){background:#DDF3E0}tbody tr:nth-child(even){background:#fff}
+th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
+thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2;cursor:pointer}
+thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
+input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 td.edit{padding:3px 5px}td.edit input,td.edit select{border-color:#E0A100;background:#FFFBEA}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
-button{border:0;border-radius:8px;padding:7px 14px;background:#4E1220;color:#fff;font:inherit}button:disabled{opacity:.35}
+button{border:0;border-radius:8px;padding:7px 14px;background:#FFD166;color:#5A1F06;font:inherit;font-weight:700}button:disabled{opacity:.35}
 </style>
 <div class="wrap"><table><thead><tr class="h"></tr><tr class="f"></tr></thead><tbody></tbody></table></div>
 <div class="bar"><button id="prev">◀ पिछला</button><span id="info"></span><button id="next">अगला ▶</button></div>
@@ -3761,7 +3759,7 @@ conn.commit()
 
 def _zebra_rows(d):
     out = pd.DataFrame("", index=d.index, columns=d.columns)
-    out.iloc[1::2, :] = "background-color: #f4f7fd"
+    out.iloc[1::2, :] = "background-color: #FFF9EC"
     return out
 
 
@@ -4049,16 +4047,16 @@ def render_print_button(df, title, button_label="🖨️ इस लिस्ट 
         @page {{ size: A4 {orientation}; margin: 14mm; }}
         * {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
         body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a1a; }}
-        .hdr {{ text-align: center; border-bottom: 3px solid #1a3c6e; padding-bottom: 8px; margin-bottom: 12px; }}
-        h2 {{ color: #1a3c6e; margin: 0 0 4px 0; font-size: 20px; letter-spacing: -.2px; }}
+        .hdr {{ text-align: center; border-bottom: 3px solid #7A2E0E; padding-bottom: 8px; margin-bottom: 12px; }}
+        h2 {{ color: #7A2E0E; margin: 0 0 4px 0; font-size: 20px; letter-spacing: -.2px; }}
         p.meta {{ color: #55607a; font-size: 12px; margin: 0; }}
-        p.meta b {{ color: #1a3c6e; }}
-        table {{ width: 100%; border-collapse: collapse; border: 1px solid #9db0d3; }}
+        p.meta b {{ color: #7A2E0E; }}
+        table {{ width: 100%; border-collapse: collapse; border: 1px solid #E59A3C; }}
         thead {{ display: table-header-group; }}
         tr {{ page-break-inside: avoid; }}
-        th, td {{ border: 1px solid #c3cee6; padding: 6px 8px; font-size: 12px; text-align: left; word-break: break-word; }}
-        th {{ background-color: #1a3c6e; color: #ffffff; font-weight: 700; border-color: #1a3c6e; }}
-        tbody tr:nth-child(even) {{ background-color: #f1f5fc; }}
+        th, td {{ border: 1px solid #FFD38A; padding: 6px 8px; font-size: 12px; text-align: left; word-break: break-word; }}
+        th {{ background-color: #FFD166; color: #5A1F06; font-weight: 700; border-color: #E59A3C; }}
+        tbody tr:nth-child(even) {{ background-color: #FFF9EC; }}
         td:first-child, th:first-child {{ text-align: center; width: 4%; }}
         .foot {{ margin-top: 10px; font-size: 11.5px; color: #55607a; text-align: right; }}
     </style>
@@ -5207,8 +5205,8 @@ def branch_subject_sheet_html(blocks, cat_labels):
     """स्क्रीन पर दिखाने के लिए rowspan (मर्ज) वाली HTML तालिका"""
     def _e(x):
         return _html.escape(str(x)).replace("$", "&#36;")
-    th = "position:sticky;top:0;background:#1a3c6e;color:#fff;padding:8px 10px;border:1px solid #BFBFBF;text-align:center;font-size:13px;white-space:nowrap;z-index:2;"
-    h = ['<div style="max-height:650px;overflow:auto;border:1px solid #BFBFBF;border-radius:6px;">',
+    th = "position:sticky;top:0;background:#FFC15E;color:#5A1F06;padding:8px 10px;border:1px solid #FFD38A;text-align:center;font-size:13px;white-space:nowrap;z-index:2;"
+    h = ['<div style="max-height:650px;overflow:auto;border:1px solid #FFD38A;border-radius:6px;">',
          '<table style="border-collapse:collapse;width:100%;font-size:13.5px;color:#111;">', '<thead><tr>']
     heads = ["Degree (डिग्री)", "Branch (ब्रांच)", "Total Admission"]
     for l_ in cat_labels:
@@ -5217,15 +5215,15 @@ def branch_subject_sheet_html(blocks, cat_labels):
         h.append(f'<th style="{th}">{_e(t_)}</th>')
     h.append("</tr></thead><tbody>")
     for bi, b_ in enumerate(blocks):
-        bg = "#EAF1FB" if bi % 2 == 0 else "#FFFFFF"
-        td = f"padding:6px 10px;border:1px solid #BFBFBF;background:{bg};"
+        bg = "#FFF9EC" if bi % 2 == 0 else "#FFFFFF"
+        td = f"padding:6px 10px;border:1px solid #FFD38A;background:{bg};"
         for i in range(b_["n"]):
             h.append("<tr>")
             if i == 0:
                 rs = b_["n"]
                 h.append(f'<td rowspan="{rs}" style="{td}vertical-align:middle;text-align:center;font-weight:700;">{_e(b_["degree"])}</td>')
                 h.append(f'<td rowspan="{rs}" style="{td}vertical-align:middle;text-align:center;font-weight:700;">{_e(b_["branch"])}</td>')
-                h.append(f'<td rowspan="{rs}" style="{td}vertical-align:middle;text-align:center;font-weight:800;color:#1a3c6e;">{b_["total"]}</td>')
+                h.append(f'<td rowspan="{rs}" style="{td}vertical-align:middle;text-align:center;font-weight:800;color:#7A2E0E;">{b_["total"]}</td>')
             for items in b_["cats"]:
                 if i < len(items):
                     h.append(f'<td style="{td}">{_e(items[i][0])}</td><td style="{td}text-align:center;">{items[i][1]}</td>')
@@ -5924,7 +5922,7 @@ elif LEVEL == "N5":
 
                             def _db_cell_styler(row):
                                 if str(row["Degree (डिग्री)"]).startswith("कुल योग"):
-                                    return ['background-color: #1a3c6e; color: #ffffff; font-weight: bold;'] * len(row)
+                                    return ['background-color: #FFD166; color: #5A1F06; font-weight: bold;'] * len(row)
                                 _any_w = any(row[c] > 0 for c in _wrong_cols)
                                 _any_b = any(row[c] > 0 for c in _blank_cols)
                                 out = []
