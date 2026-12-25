@@ -578,7 +578,7 @@ def list_tools(df):
 def page_new():
     years = read_json("portal_settings.json").get("admission_years", ["2026"])
     seen = pd.to_numeric(load()["Admission Year"].str.extract(r"(20\d\d)")[0], errors="coerce").dropna()
-    with st.form("new", clear_on_submit=False):
+    with st.container(border=True):  # form नहीं, ताकि अपने आप वाले column तुरंत बदलें
         def pair():  # दो-दो की line, ताकि mobile पर भी क्रम यही रहे
             return st.columns(2)
         r = {}
@@ -616,7 +616,12 @@ def page_new():
         a, b = pair()
         r["PW/Ap/CE Subjects"] = a.text_input("PW/Ap/CE Subjects")
         r["Duration"] = b.text_input("Duration (साल)", placeholder="खाली छोड़ें तो Degree से अपने आप")
-        if st.form_submit_button("✅ जमा करें", type="primary", use_container_width=True):
+        row = pd.DataFrame([{k: str(v).strip() for k, v in r.items()}])
+        year_now = fill_year_duration(pd.concat([load(), row], ignore_index=True).fillna(""))["Current Year"].iloc[-1]
+        if not (row["Degree"].iloc[0] or row["Duration"].iloc[0]):
+            year_now = "Degree भरने पर दिखेगा"
+        st.text_input("Current Year (अपने आप)", year_now, disabled=True)
+        if st.button("✅ जमा करें", type="primary", use_container_width=True):
             r = {k: str(v).strip() for k, v in r.items()}
             if r["Student Name"] and approve_new(pd.DataFrame([r]))[0]:
                 st.success("प्रवेश Approve होकर Master में जुड़ गया।")
