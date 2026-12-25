@@ -244,7 +244,10 @@ def approve_new(new):
     key = new.get("Application Number", pd.Series("", index=new.index)).astype(str).str.strip()
     ok = (key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()
     if ok.any():
-        save(pd.concat([master, new[ok].assign(Status="Admitted")], ignore_index=True).fillna(""))
+        added = new[ok].assign(Status="Admitted")
+        year = added.get("Current Year", pd.Series("", index=added.index)).fillna("").astype(str)
+        added["Current Year"] = year.mask(year.str.strip() == "", YEARS[0])  # नया प्रवेश = 1st Year
+        save(pd.concat([master, added], ignore_index=True).fillna(""))
     return int(ok.sum()), new[~ok]
 
 
@@ -2904,6 +2907,7 @@ def page_settings():
             done("नाम बदल गए।")
         custom_columns_tool()
         extra_columns_tool()
+        current_year_tool()
 
 
 def custom_columns_tool():
@@ -2951,6 +2955,25 @@ def extra_columns_tool():
     if st.button(f"🗑️ {len(drop)} Column हटाएँ", disabled=not drop or sure != "Confirmation"):
         save(df.drop(columns=drop))
         done(f"{len(drop)} column हट गए।")
+
+
+def current_year_tool():
+    """पुराने records का खाली Current Year एक साथ भरें।"""
+    df = load()
+    blank = df["Current Year"].str.strip() == ""
+    st.markdown(f"#### 🎓 खाली Current Year ({int(blank.sum())})")
+    if not blank.any():
+        return
+    a, b = st.columns(2)
+    admitted = a.selectbox("Admission Year", sorted(set(df.loc[blank, "Admission Year"])),
+                           format_func=lambda x: x or "(खाली)", key="cy_adm")
+    year = b.selectbox("भरना है", YEARS, key="cy_year")
+    hit = blank & (df["Admission Year"] == admitted)
+    sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key=f"cy_sure_{admitted}_{year}")
+    if st.button(f"✅ {int(hit.sum())} students में {year} भरें", disabled=sure != "Confirmation"):
+        df.loc[hit, "Current Year"] = year
+        save(df)
+        done("Current Year भर दिया गया।")
 
 
 def read_backup(f):
