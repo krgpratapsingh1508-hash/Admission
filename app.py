@@ -169,6 +169,9 @@ def load(path=MASTER):
         df = pd.read_csv(path, dtype=str).fillna("")
     else:
         df = pd.DataFrame()
+    # Excel के खाली "Unnamed" column हटाएँ (जिनमें data है वे रहेंगे)
+    df = df.drop(columns=[c for c in df.columns
+                          if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
     for c in COLS:
         if c not in df.columns:
             df[c] = ""
