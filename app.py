@@ -203,6 +203,7 @@ def fill_year_duration(df):
     if admitted.isna().all():  # कोई Admission Year ही नहीं
         return df
     highest = int(admitted.max())
+    df["Academic Year"] = str(highest)  # सबसे नया Admission Year ही सबका Academic Year
     names = {1: "1st Year", 2: "2nd Year", 3: "3rd Year"}
     values = []
     for year, duration, status in zip(admitted, pd.to_numeric(df["Duration"], errors="coerce"), df["Status"]):
