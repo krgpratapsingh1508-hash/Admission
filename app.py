@@ -22,11 +22,13 @@ import streamlit.components.v1 as components
 st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide")
 
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
-COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Admission Date", "Student Name",
-        "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID",
-        "Address", "Degree", "Branch", "Subject", "Duration", "Current Year", "Unique ID", "Roll No.", "Enrollment No.",
-        "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status",
-        "Promotion Status", "Marks Obtained", "Result Status", "Status"]
+COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Admission Date", "Status",
+        "Student Name", "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address",
+        "Eligibility", "Degree", "Branch", "Subject", "Minor Subjects", "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects",
+        "Duration", "Current Year", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.",
+        "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status", "Marks Obtained",
+        "Result Status", "Promotion Status"]
+MAX_CUSTOM = 8  # System tab से बनने वाले अपने column
 BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
 FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
 YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
@@ -172,10 +174,11 @@ def load(path=MASTER):
     # Excel के खाली "Unnamed" column हटाएँ (जिनमें data है वे रहेंगे)
     df = df.drop(columns=[c for c in df.columns
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
-    for c in COLS:
+    wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
+    for c in wanted:
         if c not in df.columns:
             df[c] = ""
-    return df
+    return df[wanted + [c for c in df.columns if c not in wanted]]  # तय क्रम में
 
 
 def save(df, path=MASTER):
@@ -2721,7 +2724,7 @@ def page_master():
             df[name] = ""
             save(df)
             done("Column जुड़ गया।")
-        extra = [c for c in df.columns if c not in COLS]
+        extra = [c for c in df.columns if c not in COLS + read_json("portal_settings.json").get("custom_columns", [])]
         old = st.selectbox("हटाने वाला column (मुख्य column नहीं हटते)", extra)
         if st.button("🗑️ Column हटाएँ", disabled=lock or not extra):
             save(df.drop(columns=old))
@@ -2871,6 +2874,36 @@ def page_settings():
         if st.button("🔁 असली नाम वापस लाएँ" if numbered else "🔢 Panel 1, 2 वाले नाम लगाएँ", type="primary", key="system_names"):
             write_json("portal_settings.json", system_names=not numbered)
             done("नाम बदल गए।")
+        custom_columns_tool()
+
+
+def custom_columns_tool():
+    """Sign, Remark जैसे अपने column बनाएँ या हटाएँ।"""
+    mine = read_json("portal_settings.json").get("custom_columns", [])
+    st.markdown(f"#### ➕ अपने Column ({len(mine)}/{MAX_CUSTOM})")
+    with st.form("newcol", clear_on_submit=True):
+        name = st.text_input("Column का नाम", placeholder="जैसे Student Sign, Remark").strip()
+        add = st.form_submit_button("➕ Column बनाएँ", type="primary", disabled=len(mine) >= MAX_CUSTOM)
+    if add:
+        df = load()
+        if not name or name.startswith("Unnamed"):
+            st.error("सही नाम लिखें।")
+        elif name.casefold() in {str(c).casefold() for c in df.columns}:
+            st.error("इस नाम का column पहले से है।")
+        else:
+            df[name] = ""
+            save(df)
+            write_json("portal_settings.json", custom_columns=mine + [name])
+            done(f"'{name}' column बन गया।")
+    if not mine:
+        return
+    old = st.selectbox("हटाने वाला column", mine, key="oldcol")
+    sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="oldcol_sure_" + old)
+    if st.button("🗑️ Column हटाएँ (इसका data भी हटेगा)", disabled=sure != "Confirmation"):
+        df = load()
+        write_json("portal_settings.json", custom_columns=[c for c in mine if c != old])
+        save(df.drop(columns=old, errors="ignore"))
+        done(f"'{old}' column हट गया।")
 
 
 def read_backup(f):
