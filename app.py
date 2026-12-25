@@ -3079,7 +3079,27 @@ def page_backup():
 def page_backup_locked():
     """पूरा Backup panel (Sub Panel 6.4) password से खुलता है; Logout तक खुला रहता है।"""
     if not ss.get("backup_ok"):
-        password = st.text_input("🔑 Password डालें", type="password", key="backup_pw")
+        st.markdown("""<style>
+.st-key-lockbox{max-width:380px;margin:18px auto}
+.st-key-lockbox [data-testid="stForm"]{border:0;border-radius:26px;padding:26px 24px;
+ background:linear-gradient(160deg,#141E46,#3B2F6B);box-shadow:0 14px 34px rgba(20,30,70,.35)}
+.st-key-lockbox .lockhead{text-align:center;color:#fff}
+.st-key-lockbox .lockicon{width:78px;height:78px;margin:0 auto 10px;border-radius:50%;font-size:36px;
+ display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#FFD166,#FF8C4B);
+ box-shadow:0 0 0 8px rgba(255,209,102,.18)}
+.st-key-lockbox .lockhead b{display:block;font-size:22px}
+.st-key-lockbox .lockhead span{font-size:14px;color:#C9C6F2}
+.st-key-lockbox input{text-align:center;letter-spacing:4px;color:#3B1C32!important}
+.st-key-lockbox button[data-testid="stBaseButton-primaryFormSubmit"]{border:0;border-radius:30px;
+ background:linear-gradient(135deg,#FFD166,#FF8C4B)}
+.st-key-lockbox button[data-testid="stBaseButton-primaryFormSubmit"] p{color:#3B1C32!important;font-weight:800}
+</style>""", unsafe_allow_html=True)
+        with st.container(key="lockbox"), st.form("unlock"):
+            st.markdown("<div class='lockhead'><div class='lockicon'>🔒</div><b>Backup Panel Locked</b>"
+                        "<span>खोलने के लिए password डालें</span></div>", unsafe_allow_html=True)
+            password = st.text_input("Password", type="password", key="backup_pw",
+                                     label_visibility="collapsed", placeholder="••••••••")
+            st.form_submit_button("🔓 Unlock", type="primary", use_container_width=True)
         try:  # Secrets में BACKUP_PIN हो तो वही चलेगा
             real = str(st.secrets["BACKUP_PIN"] if "BACKUP_PIN" in st.secrets else st.secrets["backup_pin"])
         except Exception:
