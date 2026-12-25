@@ -576,18 +576,49 @@ def list_tools(df):
 
 
 def page_new():
+    years = read_json("portal_settings.json").get("admission_years", ["2026"])
+    seen = pd.to_numeric(load()["Admission Year"].str.extract(r"(20\d\d)")[0], errors="coerce").dropna()
     with st.form("new", clear_on_submit=False):
-        a, b = st.columns(2)
-        r = {"Application Number": a.text_input("Application Number *"), "Student Name": b.text_input("Student Name *"),
-             "Father Name": a.text_input("Father Name"), "Mother Name": b.text_input("Mother Name"),
-             "Date of Birth": a.text_input("Date of Birth (DD-MM-YYYY)"), "Mobile Number": b.text_input("Mobile Number"),
-             "Gender": a.selectbox("Gender", ["Male", "Female", "Other"]), "Category": b.selectbox("Category", ["General", "OBC", "SC", "ST"]),
-             "Degree": a.text_input("Degree (जैसे B.A.)"), "Branch": b.text_input("Branch / Subject"),
-             "Admission Session": a.selectbox("Session", session_list()),
-             "Admission Year": b.selectbox("Admission Year", read_json("portal_settings.json").get("admission_years", ["2026"])), "Current Year": b.selectbox("Year", YEARS),
-             "Address": st.text_area("Address")}
+        def pair():  # दो-दो की line, ताकि mobile पर भी क्रम यही रहे
+            return st.columns(2)
+        r = {}
+        a, b = pair()
+        academic = a.empty()  # Admission Year चुनने के बाद नीचे भरता है
+        r["Admission Year"] = b.selectbox("Admission Year", years)
+        newest = max([int(x) for x in seen] + [int(y) for y in [str(r["Admission Year"])[:4]] if y.isdigit()], default="")
+        r["Academic Year"] = str(newest)
+        academic.text_input("Academic Year (अपने आप)", r["Academic Year"], disabled=True)
+        a, b = pair()
+        r["Admission Session"] = a.selectbox("Admission Session", session_list())
+        r["Application Number"] = b.text_input("Application Number *")
+        a, b = pair()
+        r["Student Name"] = a.text_input("Student Name *")
+        r["Father Name"] = b.text_input("Father Name")
+        a, b = pair()
+        r["Mother Name"] = a.text_input("Mother Name")
+        r["Date of Birth"] = b.text_input("Date of Birth (DD-MM-YYYY)")
+        a, b = pair()
+        r["Gender"] = a.selectbox("Gender", ["Female", "Male", "Other"])
+        r["Category"] = b.selectbox("Category", ["General", "OBC", "SC", "ST"])
+        a, b = pair()
+        r["Mobile Number"] = a.text_input("Mobile Number")
+        r["Email ID"] = b.text_input("Email ID")
+        r["Address"] = st.text_area("Address")
+        a, b = pair()
+        r["Admission Date"] = a.text_input("Admission Date (DD-MM-YYYY)")
+        r["Degree"] = b.text_input("Degree (जैसे B.A.)")
+        a, b = pair()
+        r["Branch"] = a.text_input("Branch")
+        r["Minor Subjects"] = b.text_input("Minor Subjects")
+        a, b = pair()
+        r["Vocational Subjects"] = a.text_input("Vocational Subjects")
+        r["MDC Subjects"] = b.text_input("MDC Subjects")
+        a, b = pair()
+        r["PW/Ap/CE Subjects"] = a.text_input("PW/Ap/CE Subjects")
+        r["Duration"] = b.text_input("Duration (साल)", placeholder="खाली छोड़ें तो Degree से अपने आप")
         if st.form_submit_button("✅ जमा करें", type="primary", use_container_width=True):
-            if r["Student Name"].strip() and approve_new(pd.DataFrame([r]))[0]:
+            r = {k: str(v).strip() for k, v in r.items()}
+            if r["Student Name"] and approve_new(pd.DataFrame([r]))[0]:
                 st.success("प्रवेश Approve होकर Master में जुड़ गया।")
             else:
                 st.error("नाम व Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
