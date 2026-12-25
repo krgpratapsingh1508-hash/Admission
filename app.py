@@ -166,6 +166,20 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 ss = st.session_state
 
 
+def merge_repeated(df):
+    """एक heading दो बार होने से बने "Gender.1" जैसे column को असली column में मिलाएँ।
+    किसी row में दोनों का data अलग हो तो column को नहीं छेड़ते।"""
+    for col in list(df.columns):
+        base, dot, number = str(col).rpartition(".")
+        if not (dot and number.isdigit() and base in df.columns):
+            continue
+        first, again = df[base].str.strip(), df[col].str.strip()
+        if ((first == "") | (again == "") | (first == again)).all():
+            df[base] = df[base].where(first != "", df[col])
+            df = df.drop(columns=col)
+    return df
+
+
 def load(path=MASTER):
     if os.path.exists(path) and os.path.getsize(path):
         df = pd.read_csv(path, dtype=str).fillna("")
@@ -174,6 +188,7 @@ def load(path=MASTER):
     # Excel के खाली "Unnamed" column हटाएँ (जिनमें data है वे रहेंगे)
     df = df.drop(columns=[c for c in df.columns
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
+    df = merge_repeated(df)
     wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
     for c in wanted:
         if c not in df.columns:
