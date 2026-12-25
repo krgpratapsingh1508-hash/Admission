@@ -3055,15 +3055,6 @@ def page_backup():
     time_download("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue() if len(df) else b"", "zip")
 
     st.markdown("<div class='dept'>📤 Backup File Upload (Data वापस लाएँ)</div>", unsafe_allow_html=True)
-    password = st.text_input("🔑 Backup Upload PIN डालें", type="password", key="restore_pw")
-    try:  # Secrets में BACKUP_PIN हो तो वही चलेगा
-        real = str(st.secrets["BACKUP_PIN"] if "BACKUP_PIN" in st.secrets else st.secrets["backup_pin"])
-    except Exception:
-        real = "15081999"
-    if password != real:
-        if password:
-            st.error("गलत PIN, Upload बंद है।")
-        return
     f = st.file_uploader("Backup file चुनें (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"], key="restore")
     if not f:
         return
@@ -3085,12 +3076,31 @@ def page_backup():
         done(f"{len(new)} रिकॉर्ड वापस आ गए।")
 
 
+def page_backup_locked():
+    """पूरा Backup panel (Sub Panel 6.4) password से खुलता है; Logout तक खुला रहता है।"""
+    if not ss.get("backup_ok"):
+        password = st.text_input("🔑 Password डालें", type="password", key="backup_pw")
+        try:  # Secrets में BACKUP_PIN हो तो वही चलेगा
+            real = str(st.secrets["BACKUP_PIN"] if "BACKUP_PIN" in st.secrets else st.secrets["backup_pin"])
+        except Exception:
+            real = "15081999"
+        if password != real:
+            if password:
+                st.error("गलत password")
+            return
+        ss["backup_ok"] = True
+        st.rerun()
+    page_backup()
+    st.divider()
+    nep_panel("N6")
+
+
 PAGES = {"नया प्रवेश": page_new, "Excel Upload": page_upload, "जाँच व Approve": page_approve, "प्रवेश सूची": page_list,
          "Unique ID": lambda: page_number("Unique ID"), "Roll No.": lambda: page_number("Roll No."),
          "Enrollment No.": lambda: page_number("Enrollment No."), "Scholarship": page_scholarship,
          "Promotion": page_promotion, "CCE Marks": page_cce, "Result": page_result,
          "Dashboard": page_dashboard, "UG Panel": lambda: nep_panel("UG"), "PG Panel": lambda: nep_panel("PG"), "Master Excel": lambda: nep_panel("N5"), "Download": page_download, "Master Data": page_master,
-         "Subject Tools": page_subject, "Settings": page_settings, "Backup": lambda: (page_backup(), st.divider(), nep_panel("N6"))}
+         "Subject Tools": page_subject, "Settings": page_settings, "Backup": page_backup_locked}
 
 
 def buttons(options, current, key):
