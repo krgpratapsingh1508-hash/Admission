@@ -2954,26 +2954,7 @@ def page_master():
     df = load()
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", False)
     pending = ss.setdefault("trash", set())  # Save होने तक सिर्फ़ छुपी हुई rows
-    view = search(df.drop(index=[i for i in pending if i in df.index]), "master_q")
-    with st.expander("🔎 Filter, Sort और Column चुनें"):
-        for col in st.multiselect("किन column पर Filter लगाना है", list(df.columns), key="fcols"):
-            values = st.multiselect(f"{col} में क्या दिखाएँ", sorted(set(df[col])), key="f_" + col, format_func=lambda v: v or "(खाली)")
-            if values:
-                view = view[view[col].isin(values)]
-        a, b = st.columns(2)
-        by = a.selectbox("Sort किस column से", ["-- नहीं --"] + list(df.columns))
-        order = b.selectbox("क्रम", ["A → Z / छोटे से बड़ा", "Z → A / बड़े से छोटा"])
-        if by in df.columns:
-            number = pd.to_numeric(view[by], errors="coerce")
-            keys = number if number.notna().sum() >= (view[by] != "").sum() else view[by].str.lower()
-            view = view.loc[keys.sort_values(ascending=order.startswith("A"), kind="stable").index]
-        show = st.multiselect("सिर्फ़ ये column दिखाएँ (खाली = सभी)", list(df.columns), key="showcols")
-        if show:
-            view = view[show]
-        col = st.selectbox("गिनती / जोड़ किस column का", list(view.columns))
-        numbers = pd.to_numeric(view[col], errors="coerce").dropna()
-        st.info(f"भरे हुए: {(view[col] != '').sum()} · खाली: {(view[col] == '').sum()} · अलग-अलग: {view[col].nunique()}"
-                + (f" · जोड़: {numbers.sum():,.0f} · औसत: {numbers.mean():,.1f}" if len(numbers) else ""))
+    view = df.drop(index=[i for i in pending if i in df.index])
     st.download_button(f"📥 यही List Excel में ({len(view)})", excel(view), "filtered.xlsx")
     grid = view.copy()
     grid.insert(0, "S.No.", range(1, len(grid) + 1))
