@@ -325,7 +325,13 @@ function draw() {
   const body = document.querySelector("tbody"); body.textContent = "";
   found.slice(page * size, (page + 1) * size).forEach(row => {
     const tr = body.appendChild(make("tr"));
-    row.forEach((v, i) => tr.appendChild(make("td")).appendChild(show(data.columns[i].includes("Photo") ? value(v) || "" : v)));
+    const number = data.rows.indexOf(row);
+    row.forEach((v, i) => {
+      const td = tr.appendChild(make("td"));
+      td.appendChild(show(data.columns[i].includes("Photo") ? value(v) || "" : v));
+      const colour = (data.colours || {})[number + "," + i];
+      if (colour) td.style.cssText = colour;
+    });
   });
   const pages = Math.max(1, Math.ceil(found.length / size));
   document.getElementById("info").textContent = found.length + " records · पेज " + (page + 1) + " / " + pages;
@@ -342,8 +348,13 @@ document.querySelectorAll(".f th").forEach(th => th.style.top = top2);
 
 def show_list(data, **options):
     """हर list के लिए एक जैसी table: heading के नीचे हर column का search box।"""
+    colours = {}
+    if hasattr(data, "_compute"):  # रंग वाली (styled) table: रंग साथ रखें
+        data._compute()
+        colours = {f"{r},{c}": ";".join(f"{k}:{v}" for k, v in css) for (r, c), css in data.ctx.items() if css}
+        data = data.data
     if not isinstance(data, pd.DataFrame) or not len(data.columns):
-        return st.dataframe(data, **options)  # रंग वाली (styled) table जैसी थी वैसी
+        return st.dataframe(data, **options)
     frame = data.fillna("").astype(str)
     images, rows = [], frame.values.tolist()
     for i, name in enumerate(frame.columns):
@@ -355,11 +366,30 @@ def show_list(data, **options):
                         seen[row[i]] = len(images)
                         images.append(row[i])
                     row[i] = seen[row[i]]
-    payload = json.dumps({"columns": [str(c) for c in frame.columns], "rows": rows, "images": images},
+    payload = json.dumps({"columns": [str(c) for c in frame.columns], "rows": rows, "images": images, "colours": colours},
                          ensure_ascii=False).replace("</", "<\\/")
     height = options.get("height")
     height = height if isinstance(height, int) else min(460, 100 + 36 * max(len(frame), 1))
     components.html(GRID_HTML.replace("__H__", str(height)).replace("__DATA__", payload), height=height + 56)
+
+
+def filter_bar(df, key):
+    """एक ही line में: column चुनें, खोजें, और Ascending / Descending क्रम।"""
+    a, b, c, d = st.columns([2, 3, 2, 2])
+    every = "सभी column"
+    where = a.selectbox("🔎 किसमें खोजें", [every] + list(df.columns), key=key + "_where")
+    text = b.text_input("खोजें", key=key + "_text", placeholder="🔎 खोजें...").strip()
+    by = c.selectbox("↕️ Sort column", ["-- नहीं --"] + list(df.columns), key=key + "_by")
+    down = d.selectbox("क्रम", ["▲ Ascending", "▼ Descending"], key=key + "_way").startswith("▼")
+    if text:
+        cells = df[list(df.columns) if where == every else [where]].fillna("").astype(str)
+        df = df[cells.apply(lambda col: col.str.contains(text, case=False, regex=False)).any(axis=1)]
+    if by in df.columns:
+        values = df[by].fillna("").astype(str)
+        numbers = pd.to_numeric(values, errors="coerce")
+        keys = numbers if numbers.notna().sum() >= (values != "").sum() else values.str.lower()
+        df = df.loc[keys.sort_values(ascending=not down, kind="stable").index]
+    return df
 
 
 def search(df, key):
@@ -367,11 +397,7 @@ def search(df, key):
     if q:
         hit = df["Student Name"].str.contains(q, case=False, regex=False) | df["Application Number"].str.contains(q, case=False, regex=False)
         df = df[hit]
-    with st.expander("🔎 Column के हिसाब से खोजें"):
-        for col in st.multiselect("Column चुनें", list(df.columns), key=key + "_cols"):
-            text = st.text_input(f"{col} में खोजें", key=f"{key}_find_{col}").strip()
-            if text:
-                df = df[df[col].str.contains(text, case=False, regex=False)]
+    df = filter_bar(df, key)
     return df
 
 
@@ -1220,7 +1246,8 @@ def match3_update():
         base.insert(0, "File", [meta[i][0] for i in bad_idx])
         base.insert(0, "Karan", [status[i][1] for i in bad_idx])
         ev = ss.get(f"m3_ev_{fk}", 0)
-        edited = st.data_editor(base, key=f"m3_edit_{fk}_{ev}", disabled=["Karan", "File", "Line"],
+        base = filter_bar(base, f"m3bar_{fk}")
+        edited = st.data_editor(base, key=f"m3_edit_{fk}_{ev}_{hash(tuple(base.index))}", disabled=["Karan", "File", "Line"],
                                 use_container_width=True, height=320)
         def _s(v):
             return "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
@@ -1432,8 +1459,9 @@ def page_list():
                        print_columns=columns)
             done("नाम और columns save हो गए।")
     with st.expander("📝 Remark लिखें"):
-        notes = st.data_editor(keep[["Application Number", "Student Name", "Remark"]], disabled=["Application Number", "Student Name"],
-                               hide_index=True, use_container_width=True, key=f"rem{hash(tuple(keep.index))}")
+        rows = filter_bar(keep[["Application Number", "Student Name", "Remark"]], "rembar")
+        notes = st.data_editor(rows, disabled=["Application Number", "Student Name"],
+                               hide_index=True, use_container_width=True, key=f"rem{hash(tuple(rows.index))}")
         if st.button("💾 Remark Save करें", type="primary"):
             df.loc[notes.index, "Remark"] = notes["Remark"].fillna("")
             save(df)
@@ -2575,8 +2603,8 @@ def page_cce():
     cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
     if "Remark" not in df.columns:
         df["Remark"] = ""
-    view = keep.reindex(columns=cols).fillna("")
-    new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}",
+    view = filter_bar(keep.reindex(columns=cols).fillna(""), "ccebar")
+    new = st.data_editor(view, disabled=cols[:4], hide_index=True, use_container_width=True, key=f"cce{column}{subject}{year}{degree}{hash(tuple(view.index))}",
                          column_config={"CCE Marks Obtained": st.column_config.TextColumn(f"CCE Marks (Max {maximum})"),
                                         "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance", options=["Present", "Absent", "Detained"])})
     if st.button("💾 Save Grid Changes to Master", type="primary", use_container_width=True):
@@ -2934,11 +2962,12 @@ def page_subject():
                 for i, name in names.drop_duplicates().sort_values().items()]
         table_df = pd.DataFrame(rows, columns=["Subject Name", "Select Duration"])
         options = sorted({"1", "2", "3", "4", "5", "6"} | set(table_df["Select Duration"]))
-        new = st.data_editor(table_df, hide_index=True, use_container_width=True, disabled=["Subject Name"], key="durgrid",
-                             height=35 * (len(table_df) + 1) + 3,  # पूरी list, बिना अंदर के scroll
+        part = filter_bar(table_df, "durbar")
+        new = st.data_editor(part, hide_index=True, use_container_width=True, disabled=["Subject Name"], key=f"durgrid{hash(tuple(part.index))}",
+                             height=35 * (len(part) + 1) + 3,  # पूरी list, बिना अंदर के scroll
                              column_config={"Select Duration": st.column_config.SelectboxColumn("Select Duration", options=options, required=True)})
         if st.button("💾 Apply & Update Bulk Subject Durations", type="primary", use_container_width=True):
-            chosen = dict(zip(new["Subject Name"], new["Select Duration"]))
+            chosen = {**dict(zip(table_df["Subject Name"], table_df["Select Duration"])), **dict(zip(new["Subject Name"], new["Select Duration"]))}
             df.loc[names.index, "Duration"] = names.map(chosen)
             save(df)
             write_json("portal_settings.json", durations=chosen)
