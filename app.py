@@ -22,12 +22,13 @@ import streamlit.components.v1 as components
 st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide")
 
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
-COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Admission Date", "Status",
-        "Student Name", "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address",
-        "Eligibility", "Degree", "Branch", "Subject Code", "Subject", "Minor Subjects", "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects",
-        "Duration", "Current Year", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.",
-        "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status", "Marks Obtained",
-        "Result Status", "Promotion Status"]
+COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Student Name", "Father Name",
+        "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address", "Eligibility",
+        "Subject Code", "Subject", "Degree", "Branch", "Minor Subjects", "MDC Subjects", "Vocational Subjects",
+        "PW/Ap/CE Subjects", "Duration", "Current Year", "Scholarship Name", "Payment Fee", "Admission Date", "Status",
+        "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", "CCE Marks Obtained",
+        "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type",
+        "Payment Date"]  # Payment Date: Scholarship के filter के लिए, आखिर में
 MAX_CUSTOM = 8  # System tab से बनने वाले अपने column
 BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
 FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
