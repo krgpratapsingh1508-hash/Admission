@@ -24,7 +24,7 @@ st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
 COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Admission Date", "Status",
         "Student Name", "Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address",
-        "Eligibility", "Degree", "Branch", "Subject", "Minor Subjects", "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects",
+        "Eligibility", "Degree", "Branch", "Subject Code", "Subject", "Minor Subjects", "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects",
         "Duration", "Current Year", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.",
         "Scholarship Name", "Payment Date", "CCE Marks Obtained", "CCE Attendance Status", "Marks Obtained",
         "Result Status", "Promotion Status"]
@@ -166,12 +166,24 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 ss = st.session_state
 
 
+SAME_AS = {"app no": "Application Number", "app no.": "Application Number", "application no": "Application Number",
+           "application no.": "Application Number", "name": "Student Name", "dob": "Date of Birth",
+           "mobile no": "Mobile Number", "mobile no.": "Mobile Number", "father's name": "Father Name",
+           "mother's name": "Mother Name"}
+
+
 def merge_repeated(df):
     """एक heading दो बार होने से बने "Gender.1" जैसे column को असली column में मिलाएँ।
     किसी row में दोनों का data अलग हो तो column को नहीं छेड़ते।"""
     for col in list(df.columns):
         base, dot, number = str(col).rpartition(".")
-        if not (dot and number.isdigit() and base in df.columns):
+        if not (dot and number.isdigit()):
+            base = SAME_AS.get(str(col).strip().lower())  # जैसे "App No" = Application Number
+        if not base or base == col or str(col) in COLS:
+            continue
+        if base not in df.columns:
+            if base in COLS:
+                df = df.rename(columns={col: base})
             continue
         first, again = df[base].str.strip(), df[col].str.strip()
         if ((first == "") | (again == "") | (first == again)).all():
@@ -2890,6 +2902,7 @@ def page_settings():
             write_json("portal_settings.json", system_names=not numbered)
             done("नाम बदल गए।")
         custom_columns_tool()
+        extra_columns_tool()
 
 
 def custom_columns_tool():
@@ -2919,6 +2932,24 @@ def custom_columns_tool():
         write_json("portal_settings.json", custom_columns=[c for c in mine if c != old])
         save(df.drop(columns=old, errors="ignore"))
         done(f"'{old}' column हट गया।")
+
+
+def extra_columns_tool():
+    """File upload से जुड़े फालतू column देखें और एक साथ हटाएँ।"""
+    df = load()
+    keep = COLS + read_json("portal_settings.json").get("custom_columns", [])
+    filled = {c: int((df[c].str.strip() != "").sum()) for c in df.columns if c not in keep}
+    st.markdown(f"#### 🧹 फालतू Column ({len(filled)})")
+    if not filled:
+        st.info("कोई फालतू column नहीं है।")
+        return
+    st.dataframe(pd.DataFrame({"Column": list(filled), "भरी हुई rows": list(filled.values())}), hide_index=True)
+    empty = [c for c, n in filled.items() if not n]
+    drop = st.multiselect("हटाने वाले column (खाली वाले पहले से चुने हैं)", list(filled), default=empty, key="extradrop")
+    sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="extra_sure_" + str(len(filled)))
+    if st.button(f"🗑️ {len(drop)} Column हटाएँ", disabled=not drop or sure != "Confirmation"):
+        save(df.drop(columns=drop))
+        done(f"{len(drop)} column हट गए।")
 
 
 def read_backup(f):
