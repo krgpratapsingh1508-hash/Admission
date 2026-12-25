@@ -292,12 +292,23 @@ button{border:0;border-radius:8px;padding:7px 14px;background:#4E1220;color:#fff
 <div class="bar"><button id="prev">◀ पिछला</button><span id="info"></span><button id="next">अगला ▶</button></div>
 <script>
 const data = __DATA__, size = 100;
-let page = 0, found = data.rows;
+let page = 0, found = data.rows, order = {column: -1, way: 0};
+const compare = new Intl.Collator(["hi", "en"], {numeric: true, sensitivity: "base"}).compare;
 const make = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
 const show = v => String(v).startsWith("data:image") ? Object.assign(make("img"), {src: v}) : document.createTextNode(v);
 const value = v => typeof v === "number" ? data.images[v] : v;
 const inputs = data.columns.map((name, i) => {
-  document.querySelector(".h").appendChild(make("th", name));
+  const head = document.querySelector(".h").appendChild(make("th", name));
+  if (!name.includes("Photo")) {  // heading दबाएँ: ▲ Ascending, फिर ▼ Descending, फिर पहले जैसा
+    head.style.cursor = "pointer";
+    head.appendChild(make("span", " ⇅")).className = "arrow";
+    head.onclick = () => {
+      order = order.column !== i ? {column: i, way: 1} : order.way === 1 ? {column: i, way: -1} : {column: -1, way: 0};
+      document.querySelectorAll(".arrow").forEach(a => a.textContent = " ⇅");
+      if (order.column === i) head.querySelector(".arrow").textContent = order.way === 1 ? " ▲" : " ▼";
+      page = 0; filter();
+    };
+  }
   const box = make("input"); box.placeholder = "🔎 खोजें...";
   if (name.includes("Photo")) box.style.visibility = "hidden";
   box.oninput = () => { page = 0; filter(); };
@@ -307,6 +318,7 @@ const inputs = data.columns.map((name, i) => {
 function filter() {
   const terms = inputs.map((box, i) => [i, box.value.trim().toLowerCase()]).filter(t => t[1]);
   found = data.rows.filter(row => terms.every(([i, q]) => String(row[i]).toLowerCase().includes(q)));
+  if (order.way) found = [...found].sort((a, b) => order.way * compare(String(a[order.column]), String(b[order.column])));
   draw();
 }
 function draw() {
