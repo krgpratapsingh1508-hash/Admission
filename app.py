@@ -44,6 +44,12 @@ def session_list():
     return sorted({str(x).strip() for x in saved if str(x).strip()}, reverse=True) or ["2026-27"]
 
 
+def session_for(year):
+    """Admission Year से Session: 2025 → 2025-26, 2026 → 2026-27। साल न हो तो खाली।"""
+    found = re.search(r"20\d\d", str(year))
+    return f"{found[0]}-{(int(found[0]) + 1) % 100:02d}" if found else ""
+
+
 def college_name():
     """Settings में नाम बदला हो तो वही, वरना college का पूरा नाम।"""
     name = read_json("pre_login_view_config.json").get("system_title", "")
@@ -198,6 +204,8 @@ def fill_year_duration(df):
     blank = (df["Duration"].str.strip() == "") & (df["Degree"].str.strip() != "")
     if blank.any():
         df.loc[blank, "Duration"] = [default_duration(d, "") for d in df.loc[blank, "Degree"]]
+    auto = df["Admission Year"].map(session_for)  # साल से Session अपने आप
+    df["Admission Session"] = auto.where(auto != "", df["Admission Session"])
     admitted = pd.to_numeric(df["Admission Year"].str.extract(r"(20\d\d)")[0], errors="coerce")
     if admitted.isna().all():  # कोई Admission Year ही नहीं
         return df
@@ -589,7 +597,8 @@ def page_new():
         r["Academic Year"] = str(newest)
         academic.text_input("Academic Year (अपने आप)", r["Academic Year"], disabled=True)
         a, b = pair()
-        r["Admission Session"] = a.selectbox("Admission Session", session_list())
+        r["Admission Session"] = session_for(r["Admission Year"])
+        a.text_input("Admission Session (अपने आप)", r["Admission Session"], disabled=True)
         r["Application Number"] = b.text_input("Application Number *")
         a, b = pair()
         r["Student Name"] = a.text_input("Student Name *")
@@ -931,15 +940,16 @@ def admission_format():
 
 
 def excel_upload():
-    st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Year और Session चुनें, फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
+    st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Admission Year चुनें (Session अपने आप आएगा), फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
     st.download_button("📄 Excel Format डाउनलोड करें", admission_format(), "admission_format.xlsx", use_container_width=True)
     st.caption("'Data' sheet में पहली लाइन (heading) न बदलें, उसके नीचे data भरें। नारंगी column ज़रूरी हैं। उदाहरण दूसरी sheet में है।")
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
     year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
-    session = c.selectbox("⏳ Session", ["-- चुनें --"] + session_list())
-    if "-- चुनें --" in (year, session):
-        st.info("दोनों विकल्प चुनने पर Upload खुलेगा।")
+    session = session_for(year)
+    c.text_input("⏳ Session (अपने आप)", session, disabled=True)
+    if not session:
+        st.info("Admission Year चुनने पर Upload खुलेगा।")
         return pending_list()
     files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"],
                              accept_multiple_files=True, key=f"admfiles{ss.get('adm_upload_no', 0)}")
