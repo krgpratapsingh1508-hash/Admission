@@ -209,8 +209,9 @@ def fill_year_duration(df):
     Duration पूरी होने पर "Passout" (Status EX-STUDENT हो तो "EX-STUDENT")।"""
     blank = (df["Duration"].str.strip() == "") & (df["Degree"].str.strip() != "")
     if blank.any():
-        by_year = read_json("portal_settings.json").get("year_durations", {})  # Admission Year वार Duration
-        df.loc[blank, "Duration"] = [by_year.get(y, {}).get(n) or default_duration(d, "") for y, n, d in zip(
+        settings = read_json("portal_settings.json")
+        by_year, every = settings.get("year_durations", {}), settings.get("durations", {})  # save की हुई Duration
+        df.loc[blank, "Duration"] = [by_year.get(y, {}).get(n) or every.get(n) or default_duration(d, "") for y, n, d in zip(
             admission_year_of(df.loc[blank]), subject_names(df.loc[blank]), df.loc[blank, "Degree"])]
     auto = df["Admission Year"].map(session_for)  # साल से Session अपने आप
     df["Admission Session"] = auto.where(auto != "", df["Admission Session"])
@@ -3251,32 +3252,40 @@ def page_subject():
                             key="dur_year")
         if year != "All Year":
             names = names[years[names.index] == year]
-        settings = read_json("portal_settings.json")
-        saved, by_year = settings.get("durations", {}), settings.get("year_durations", {})
-        rows = []
-        for i, name in names.drop_duplicates().sort_values().items():
-            old = saved.get(name) if year == "All Year" else by_year.get(year, {}).get(name)
-            rows.append([name, str(old or default_duration(df.at[i, "Degree"], df.at[i, "Duration"]))])
-        table_df = pd.DataFrame(rows, columns=["Subject Name", "Select Duration"])
+        table_df = duration_table(names, df.loc[names.index, "Duration"])  # Master Data में जो Duration है वही
         options = sorted({"1", "2", "3", "4", "5", "6"} | set(table_df["Select Duration"]))
-        st.caption(f"📚 {year}: {len(table_df)} विषय, {len(names)} students")
+        st.caption(f"📚 {year}: {len(table_df)} विषय, {len(names)} students। सिर्फ़ जिस विषय की Duration बदलेंगे, वही update होगा।")
         part = filter_bar(table_df, "durbar")
-        new = st.data_editor(part, hide_index=True, use_container_width=True, disabled=["Subject Name"],
-                             key=f"durgrid{year}{hash(tuple(part['Subject Name']))}",  # Year बदले तो table नई
+        new = st.data_editor(part, hide_index=True, use_container_width=True, disabled=["Subject Name", "Master में अभी"],
+                             key=f"durgrid{year}{hash(tuple(part.itertuples(index=False, name=None)))}",  # data बदले तो table नई
                              height=35 * (len(part) + 1) + 3,  # पूरी list, बिना अंदर के scroll
                              column_config={"Select Duration": st.column_config.SelectboxColumn("Select Duration", options=options, required=True)})
         if st.button(f"💾 Apply & Update Durations ({year})", type="primary", use_container_width=True):
-            chosen = {**dict(zip(table_df["Subject Name"], table_df["Select Duration"])), **dict(zip(new["Subject Name"], new["Select Duration"]))}
-            if year == "All Year":  # जिस साल की अलग Duration save है, वह वैसी ही रहे
-                own = pd.Series([by_year.get(y, {}).get(n) for y, n in zip(years[names.index], names)], index=names.index)
-                df.loc[names.index, "Duration"] = own.where(own.notna(), names.map(chosen))
-                save(df)
-                write_json("portal_settings.json", durations=chosen)
+            changed = {n: v for n, old, v in zip(new["Subject Name"], part["Select Duration"], new["Select Duration"]) if v != old}
+            if not changed:
+                st.info("किसी विषय की Duration बदली नहीं गई।")
+                return
+            hit = names[names.isin(list(changed))]
+            df.loc[hit.index, "Duration"] = hit.map(changed)
+            save(df)
+            settings = read_json("portal_settings.json")  # आगे आने वाले नए students के लिए याद रखें
+            by_year = settings.get("year_durations", {})
+            if year == "All Year":
+                by_year = {y: {n: v for n, v in d.items() if n not in changed} for y, d in by_year.items()}
+                write_json("portal_settings.json", durations={**settings.get("durations", {}), **changed}, year_durations=by_year)
             else:
-                df.loc[names.index, "Duration"] = names.map(chosen)
-                save(df)
-                write_json("portal_settings.json", year_durations={**by_year, year: {**by_year.get(year, {}), **chosen}})
-            done(f"{year}: {len(chosen)} विषय, {len(names)} students की Duration update हो गई।")
+                write_json("portal_settings.json", year_durations={**by_year, year: {**by_year.get(year, {}), **changed}})
+            done(f"{year}: {len(changed)} विषय, {len(hit)} students की Duration update हो गई।")
+
+
+def duration_table(names, durations):
+    """हर विषय की Duration, students के data से। एक से ज़्यादा हों तो 'अलग-अलग'।"""
+    rows = []
+    for name, part in durations.fillna("").str.strip().groupby(names):
+        counts = part.value_counts()
+        rows.append([name, counts.index[0] if len(counts) == 1 else "अलग-अलग",
+                     ", ".join(f"{d or 'खाली'} साल: {n}" for d, n in counts.items())])
+    return pd.DataFrame(rows, columns=["Subject Name", "Select Duration", "Master में अभी"])
 
 
 def subject_names(df):
