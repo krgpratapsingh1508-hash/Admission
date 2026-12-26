@@ -239,13 +239,17 @@ def load(path=MASTER):
     for c in wanted:
         if c not in df.columns:
             df[c] = ""
+    df["Email ID"] = df["Email ID"].fillna("").str.lower()  # Email हमेशा small
     return fill_year_duration(df[wanted + [c for c in df.columns if c not in wanted]].copy())  # तय क्रम में
 
 
 def save(df, path=MASTER):
     if os.path.exists(path):
         shutil.copy(path, path + ".bak")  # पिछली कॉपी सुरक्षित
-    df.fillna("").to_csv(path, index=False)
+    df = df.fillna("")
+    if "Email ID" in df.columns:
+        df = df.assign(**{"Email ID": df["Email ID"].astype(str).str.lower()})
+    df.to_csv(path, index=False)
 
 
 def done(msg):
@@ -722,7 +726,9 @@ def capital_data(df):
     """Upload हुई फ़ाइल का data CAPITAL में (heading और app के अपने column वैसे ही)।"""
     out = df.copy()
     for c in out.columns:
-        if c not in SYSTEM and c not in NO_CASE:
+        if c == "Email ID":  # Email हमेशा small
+            out[c] = out[c].fillna("").astype(str).str.lower()
+        elif c not in SYSTEM and c not in NO_CASE:
             out[c] = out[c].fillna("").astype(str).str.upper()
     return out
 
@@ -3016,7 +3022,7 @@ def photos(numbers):
 
 # इन column के शब्दों से app मिलान/गणना करता है, इसलिए इनके अक्षर नहीं बदलते
 NO_CASE = ["Application Number", "Academic Year", "Current Year", "Duration", "Result Status",
-           "Promotion Status", "CCE Attendance Status", "File Type", "Uploaded File Name"]
+           "Promotion Status", "CCE Attendance Status", "File Type", "Uploaded File Name", "Email ID"]
 
 
 def change_case(value, mode):
