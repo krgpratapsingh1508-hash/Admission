@@ -3261,7 +3261,8 @@ def page_subject():
                              height=35 * (len(part) + 1) + 3,  # पूरी list, बिना अंदर के scroll
                              column_config={"Select Duration": st.column_config.SelectboxColumn("Select Duration", options=options, required=True)})
         if st.button(f"💾 Apply & Update Durations ({year})", type="primary", use_container_width=True):
-            changed = {n: v for n, old, v in zip(new["Subject Name"], part["Select Duration"], new["Select Duration"]) if v != old}
+            changed = {n: v for n, old, v in zip(new["Subject Name"], part["Select Duration"], new["Select Duration"])
+                       if v != old and "," not in v and v != "खाली"}  # सिर्फ़ एक Duration ही लागू होती है
             if not changed:
                 st.info("किसी विषय की Duration बदली नहीं गई।")
                 return
@@ -3279,11 +3280,11 @@ def page_subject():
 
 
 def duration_table(names, durations):
-    """हर विषय की Duration, students के data से। एक से ज़्यादा हों तो 'अलग-अलग'।"""
+    """हर विषय की Duration, students के data से। एक से ज़्यादा हों तो सब, जैसे '1, 2'।"""
     rows = []
     for name, part in durations.fillna("").str.strip().groupby(names):
         counts = part.value_counts()
-        rows.append([name, counts.index[0] if len(counts) == 1 else "अलग-अलग",
+        rows.append([name, ", ".join(sorted(d or "खाली" for d in counts.index)),
                      ", ".join(f"{d or 'खाली'} साल: {n}" for d, n in counts.items())])
     return pd.DataFrame(rows, columns=["Subject Name", "Select Duration", "Master में अभी"])
 
