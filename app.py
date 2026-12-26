@@ -23,7 +23,7 @@ import streamlit.components.v1 as components
 st.set_page_config(page_title="Admission Portal", page_icon="🎓", layout="wide")
 
 MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
-COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Number", "Student Name", "Father Name",
+COLS = ["Academic Year", "Admission Year", "Admission Session", "Admission Application Number", "Student Abc Id", "Student Name", "Father Name",
         "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address", "Eligibility",
         "Subject Code", "Subject", "Degree", "Branch", "Minor Subjects", "MDC Subjects", "Vocational Subjects",
         "PW/Ap/CE Subjects", "Duration", "Current Year", "Scholarship Name", "Payment Fee", "Admission Date", "Status",
@@ -31,7 +31,7 @@ COLS = ["Academic Year", "Admission Year", "Admission Session", "Application Num
         "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type",
         "Payment Date"]  # Payment Date: Scholarship के filter के लिए, आखिर में
 MAX_CUSTOM = 8  # System tab से बनने वाले अपने column
-BASIC = ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
+BASIC = ["Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
 FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
 YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
 
@@ -172,8 +172,9 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 ss = st.session_state
 
 
-SAME_AS = {"app no": "Application Number", "app no.": "Application Number", "application no": "Application Number",
-           "application no.": "Application Number", "name": "Student Name", "dob": "Date of Birth",
+SAME_AS = {"application number": "Admission Application Number",
+           "app no": "Admission Application Number", "app no.": "Admission Application Number", "application no": "Admission Application Number",
+           "application no.": "Admission Application Number", "name": "Student Name", "dob": "Date of Birth",
            "mobile no": "Mobile Number", "mobile no.": "Mobile Number", "father's name": "Father Name",
            "mother's name": "Mother Name"}
 
@@ -184,7 +185,7 @@ def merge_repeated(df):
     for col in list(df.columns):
         base, dot, number = str(col).rpartition(".")
         if not (dot and number.isdigit()):
-            base = SAME_AS.get(str(col).strip().lower())  # जैसे "App No" = Application Number
+            base = SAME_AS.get(str(col).strip().lower())  # जैसे "App No" = Admission Application Number
         if not base or base == col or str(col) in COLS:
             continue
         if base not in df.columns:
@@ -275,11 +276,11 @@ def excel(df):
 
 
 def approve_new(new):
-    """नए Application Number वाले रिकॉर्ड सीधे Master में। लौटाता है: (जुड़े, छूटे हुए rows)।"""
+    """नए Admission Application Number वाले रिकॉर्ड सीधे Master में। लौटाता है: (जुड़े, छूटे हुए rows)।"""
     master = load()
     new = new.reset_index(drop=True).fillna("")
-    key = new.get("Application Number", pd.Series("", index=new.index)).astype(str).str.strip()
-    ok = (key != "") & ~key.isin(set(master["Application Number"].str.strip())) & ~key.duplicated()
+    key = new.get("Admission Application Number", pd.Series("", index=new.index)).astype(str).str.strip()
+    ok = (key != "") & ~key.isin(set(master["Admission Application Number"].str.strip())) & ~key.duplicated()
     if ok.any():
         added = new[ok].assign(Status="Admitted")
         save(pd.concat([master, added], ignore_index=True).fillna(""))
@@ -529,9 +530,9 @@ def filter_bar(df, key):
 
 
 def search(df, key):
-    q = st.text_input("🔍 नाम या Application Number से खोजें", key=key)
+    q = st.text_input("🔍 नाम या Admission Application Number से खोजें", key=key)
     if q:
-        hit = df["Student Name"].str.contains(q, case=False, regex=False) | df["Application Number"].str.contains(q, case=False, regex=False)
+        hit = df["Student Name"].str.contains(q, case=False, regex=False) | df["Admission Application Number"].str.contains(q, case=False, regex=False)
         df = df[hit]
     df = filter_bar(df, key)
     return df
@@ -539,8 +540,8 @@ def search(df, key):
 
 def edit_marks(columns, key):
     df = load()
-    view = search(df, key + "q")[["Application Number", "Student Name", "Degree"] + columns]
-    new = st.data_editor(view, disabled=["Application Number", "Student Name", "Degree"], hide_index=True, use_container_width=True, key=f"{key}{hash(tuple(view.index))}")
+    view = search(df, key + "q")[["Admission Application Number", "Student Name", "Degree"] + columns]
+    new = st.data_editor(view, disabled=["Admission Application Number", "Student Name", "Degree"], hide_index=True, use_container_width=True, key=f"{key}{hash(tuple(view.index))}")
     if st.button("💾 Save करें", type="primary", key=key + "s"):
         df.loc[new.index, columns] = new[columns]
         save(df)
@@ -578,9 +579,9 @@ def list_tools(df):
     view = df[columns].fillna("")
     view.insert(0, "S. No.", range(1, len(view) + 1))
     printed = view.copy()
-    if "Application Number" in df.columns:
+    if "Admission Application Number" in df.columns:
         if switch("ltp" + key, "📷 Photo column चालू है", "📷 Photo column जोड़ें"):
-            printed.insert(1, "Photo", [p or "" for p in student_photos(df["Application Number"], 140)])
+            printed.insert(1, "Photo", [p or "" for p in student_photos(df["Admission Application Number"], 140)])
     titles = [(college_name(), 22, "#0F2A4A"), (f"{ss.get('page', '')} सूची", 17, "#0F2A4A")]
     page = print_page(printed, titles, len(printed.columns) > 6, 11, "'Mukta', 'Noto Sans Devanagari', sans-serif", 18, college_logo())
     components.html(page, height=460, scrolling=True)  # ऊपर Print और PDF के button
@@ -603,7 +604,8 @@ def page_new():
         a, b = pair()
         r["Admission Session"] = session_for(r["Admission Year"])
         a.text_input("Admission Session (अपने आप)", r["Admission Session"], disabled=True)
-        r["Application Number"] = b.text_input("Application Number *")
+        r["Admission Application Number"] = b.text_input("Admission Application Number *")
+        r["Student Abc Id"] = st.text_input("Student Abc Id")
         a, b = pair()
         r["Student Name"] = a.text_input("Student Name *")
         r["Father Name"] = b.text_input("Father Name")
@@ -642,7 +644,7 @@ def page_new():
             if r["Student Name"] and approve_new(pd.DataFrame([r]))[0]:
                 st.success("प्रवेश Approve होकर Master में जुड़ गया।")
             else:
-                st.error("नाम व Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
+                st.error("नाम व Admission Application Number भरें; यह Number पहले से नहीं होना चाहिए।")
 
 
 def read_xml_xls(data):
@@ -667,6 +669,7 @@ def tidy(df):
     """column के नाम app के नामों से मिलाएँ (जैसे 'Date Of Birth', 'Email')।"""
     known = {c.lower().rstrip("."): c for c in COLS}
     known["email"] = "Email ID"
+    known["application number"] = "Admission Application Number"
     return df.rename(columns=lambda c: known.get(str(c).strip().lower().rstrip("."), str(c).strip())).fillna("")
 
 
@@ -695,7 +698,8 @@ def file_types():
 
 # Excel के अलग-अलग heading -> app के column
 ADMISSION_HEADINGS = {
-    "Application Number": "applicationnumber applicationno admissionapplicationnumber admissionapplicationno appno applicationid applicationformnumber applicationformno formnumber formno",
+    "Admission Application Number": "applicationnumber applicationno admissionapplicationnumber admissionapplicationno appno applicationid applicationformnumber applicationformno formnumber formno",
+    "Student Abc Id": "studentabcid abcid abcidno abcidnumber",
     "Student Name": "studentname applicantname candidatename nameofstudent nameofapplicant name",
     "Father Name": "fathername fathersname nameoffather",
     "Mother Name": "mothername mothersname nameofmother",
@@ -735,7 +739,7 @@ def capital_data(df):
 
 def clean_headings(df):
     """ऊपर title की लाइनें हों तो असली heading वाली row ढूँढें, दोहरे column हटाएँ।"""
-    numbers = set(ADMISSION_HEADINGS["Application Number"].split())
+    numbers = set(ADMISSION_HEADINGS["Admission Application Number"].split())
     if not numbers & {heading_key(c) for c in df.columns}:
         for i in range(min(15, len(df))):
             heads = [str(v).strip() for v in df.iloc[i].fillna("")]
@@ -777,8 +781,8 @@ def apply_mapping(rows, mapping):
         else:  # दो column एक में: खाली जगह भरें
             empty = out[name].fillna("").astype(str).str.strip() == ""
             out.loc[empty, name] = values[empty]
-    if "Application Number" in out.columns:
-        out["Application Number"] = out["Application Number"].astype(str).str.replace(r"\.0$", "", regex=True)
+    if "Admission Application Number" in out.columns:
+        out["Admission Application Number"] = out["Admission Application Number"].astype(str).str.replace(r"\.0$", "", regex=True)
     return out
 
 
@@ -798,10 +802,10 @@ def admission_columns(df):
 def fill_master(rows):
     """जो student Master में पहले से हैं, उनके सिर्फ़ खाली column भरें। लौटाता है: कितने students भरे।"""
     master = load()
-    keys = master["Application Number"].astype(str).str.strip()
+    keys = master["Admission Application Number"].astype(str).str.strip()
     changed = 0
-    for _, row in rows.drop_duplicates("Application Number").iterrows():
-        hit = master.index[(keys == row["Application Number"]) & (keys != "")]
+    for _, row in rows.drop_duplicates("Admission Application Number").iterrows():
+        hit = master.index[(keys == row["Admission Application Number"]) & (keys != "")]
         updated = False
         for col in dict.fromkeys(COLS + list(rows.columns)):
             value = str(row.get(col, "")).strip()
@@ -871,14 +875,14 @@ def pending_list():
                 ready = ready.assign(Gender=old.where(old != "", gender_fill.upper()))
             st.markdown("**2️⃣ Preview** — Approve करने पर data ऐसे जाएगा।")
             table(ready.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore"))
-            number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
+            number = ready.get("Admission Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
             if not (number != "").any():
-                st.error("'Application Number' के सामने file का column चुनें, तभी Approve होगा।")
-            ready = ready.assign(**{"Application Number": number.values})
-            known = number.isin(set(load()["Application Number"].astype(str).str.strip())) & (number != "")
+                st.error("'Admission Application Number' के सामने file का column चुनें, तभी Approve होगा।")
+            ready = ready.assign(**{"Admission Application Number": number.values})
+            known = number.isin(set(load()["Admission Application Number"].astype(str).str.strip())) & (number != "")
             fresh = (number != "") & ~known & ~number.duplicated()
             st.info(f"Master में नए जुड़ेंगे: {int(fresh.sum())} · पहले से Master में: {int(known.sum())} · "
-                    f"बिना Application Number: {int((number == '').sum())} · दोहरे: {int((~fresh & ~known & (number != '')).sum())}")
+                    f"बिना Admission Application Number: {int((number == '').sum())} · दोहरे: {int((~fresh & ~known & (number != '')).sum())}")
             sure = st.selectbox("Confirmation", ["Not Confirmation", "Confirmation"], key="sure_" + name)
             a, d = st.columns(2)
             approve = a.button("✅ Approve करें", type="primary", key="ap_" + name,
@@ -887,14 +891,14 @@ def pending_list():
                               disabled=sure != "Confirmation", use_container_width=True)
             if approve:
                 if not (number != "").any():
-                    st.error("Approve नहीं हुआ: पहले Application Number वाला column set करें।")
+                    st.error("Approve नहीं हुआ: पहले Admission Application Number वाला column set करें।")
                 else:
                     filled = fill_master(ready[known.values])
                     added, _ = approve_new(ready)
                     left = rows.index[(number == "").values]  # बिना Number वाले pending में ही रहें
                     save(load(PENDING).drop(rows.index.difference(left)), PENDING)
                     done(f"{name}: {added} नए प्रवेश Master में जुड़े, {filled} पुराने रिकॉर्ड का खाली data भरा गया।"
-                         + (f" {len(left)} बिना Application Number वाले अभी बाकी हैं।" if len(left) else ""))
+                         + (f" {len(left)} बिना Admission Application Number वाले अभी बाकी हैं।" if len(left) else ""))
             if delete:
                 save(load(PENDING).drop(rows.index), PENDING)
                 done(f"{name}: {len(rows)} रिकॉर्ड Delete हो गए।")
@@ -913,7 +917,8 @@ def master_list():
 
 # Excel format: (column, ज़रूरी?, क्या भरें, उदाहरण)
 ADMISSION_FORMAT = [
-    ("Application Number", True, "हर student का अलग number", "226057241"),
+    ("Admission Application Number", True, "हर student का अलग number", "226057241"),
+    ("Student Abc Id", False, "ABC ID (12 अंक)", "123456789012"),
     ("Student Name", True, "विद्यार्थी का पूरा नाम", "Asha Sharma"),
     ("Father Name", False, "पिता का नाम", "Ramesh Sharma"),
     ("Mother Name", False, "माता का नाम", "Sunita Sharma"),
@@ -1040,7 +1045,7 @@ def data_uri(source, side):
 
 
 def student_photos(numbers, side=48):
-    """हर Application Number की photo (database से, वरना photos/ folder से)।"""
+    """हर Admission Application Number की photo (database से, वरना photos/ folder से)।"""
     with contextlib.closing(photo_db()) as con:
         stored = {n for (n,) in con.execute("SELECT app_no FROM photos")}
         folder = {os.path.splitext(n)[0]: n for n in os.listdir("photos")} if os.path.isdir("photos") else {}
@@ -1054,7 +1059,7 @@ def student_photos(numbers, side=48):
     return result
 
 
-ID_COLUMNS = ["Application Number", "Admission Application Number", "Enrollment No.", "Application Enrollment No.",
+ID_COLUMNS = ["Admission Application Number", "Student Abc Id", "Enrollment No.", "Application Enrollment No.",
               "Roll No.", "Unique ID"]
 
 
@@ -1064,11 +1069,11 @@ def plain(value):
 
 
 def photo_names(df):
-    """फ़ाइल का नाम -> Application Number. दो students से मिलने वाला नाम छोड़ा जाता है।"""
+    """फ़ाइल का नाम -> Admission Application Number. दो students से मिलने वाला नाम छोड़ा जाता है।"""
     found = {}
     for col in ID_COLUMNS:
         if col in df.columns:
-            for value, number in zip(df[col], df["Application Number"]):
+            for value, number in zip(df[col], df["Admission Application Number"]):
                 if plain(value) and str(number).strip():
                     found.setdefault(plain(value), set()).add(str(number).strip())
     return {key: numbers.pop() for key, numbers in found.items() if len(numbers) == 1}
@@ -1097,7 +1102,7 @@ def save_photos(files, known):
 
 
 def photo_upload():
-    p15_heading("📷 Photo Upload", "Photo का नाम student का <b>Application No., Enrollment No., Roll No.</b> या <b>Unique ID</b> रखें, जैसे <code>226057241.jpg</code>। "
+    p15_heading("📷 Photo Upload", "Photo का नाम student का <b>Admission Application No., Enrollment No., Roll No.</b> या <b>Unique ID</b> रखें, जैसे <code>226057241.jpg</code>। "
                 "बहुत सारी photo हों तो एक <b>ZIP</b> बनाकर डालें।")
     if "photo_note" in ss:
         st.warning(ss.pop("photo_note"))
@@ -1648,11 +1653,11 @@ def page_list():
             done("Header save हो गया।")
 
     p15_heading("👁️ Column, क्रम और रूप", "यही चुनाव screen, Excel और Print तीनों पर लागू होता है।")
-    basic = ["Application Number", "Student Name", "Father Name", "Mother Name", "Category", "Mobile Number", "Subject", "Remark"]
+    basic = ["Admission Application Number", "Student Name", "Father Name", "Mother Name", "Category", "Mobile Number", "Subject", "Remark"]
     columns = st.multiselect("Columns", list(df.columns), default=[c for c in ps.get("print_columns", basic) if c in df.columns], key="pcols")
-    columns = columns or ["Application Number", "Student Name"]
+    columns = columns or ["Admission Application Number", "Student Name"]
     a, b, c = st.columns(3)
-    order = a.selectbox("🔀 क्रम", ["Student Name", "Application Number", "Roll No.", "Unique ID", "Subject", "जैसा Data में है"])
+    order = a.selectbox("🔀 क्रम", ["Student Name", "Admission Application Number", "Roll No.", "Unique ID", "Subject", "जैसा Data में है"])
     landscape = b.selectbox("🖨️ पन्ना", ["Landscape (आड़ा)", "Portrait (खड़ा)"]).startswith("Land")
     font = c.selectbox("🔤 Font", ["'Mukta', 'Noto Sans Devanagari', sans-serif", "Arial, sans-serif", "'Times New Roman', serif"],
                        format_func=lambda f: f.split(",")[0].strip("'"))
@@ -1673,8 +1678,8 @@ def page_list():
                        print_columns=columns)
             done("नाम और columns save हो गए।")
     with st.expander("📝 Remark लिखें"):
-        rows = filter_bar(keep[["Application Number", "Student Name", "Remark"]], "rembar")
-        notes = st.data_editor(rows, disabled=["Application Number", "Student Name"],
+        rows = filter_bar(keep[["Admission Application Number", "Student Name", "Remark"]], "rembar")
+        notes = st.data_editor(rows, disabled=["Admission Application Number", "Student Name"],
                                hide_index=True, use_container_width=True, key=f"rem{hash(tuple(rows.index))}")
         if st.button("💾 Remark Save करें", type="primary"):
             df.loc[notes.index, "Remark"] = notes["Remark"].fillna("")
@@ -1692,7 +1697,7 @@ def page_list():
         st.warning("Header में college logo के लिए GitHub में 'college logo.jpg' फ़ाइल app.py के साथ रखें।")
     printed = view.copy()
     if with_photo:
-        printed.insert(1, "Photo", [p or "" for p in student_photos(df.loc[keep.index, "Application Number"], 140)])
+        printed.insert(1, "Photo", [p or "" for p in student_photos(df.loc[keep.index, "Admission Application Number"], 140)])
     page = print_page(printed, titles, landscape, int(size), font, int(row_height), logo)
     components.html(page, height=560, scrolling=True)
     a, b = st.columns(2)
@@ -1725,7 +1730,7 @@ def number_print(col, only_filled=False):
         keep = keep[keep[col] == state] if only_filled else keep[(keep[col].str.strip() != "") == (state == f"{col} वाले")]
     keep = search(keep, "np_q" + col).sort_values([col, "Student Name"], kind="stable")
 
-    basic = [col, "Application Number", "Student Name", "Father Name", "Subject"] + (["Payment Date"] if only_filled else [])
+    basic = [col, "Admission Application Number", "Student Name", "Father Name", "Subject"] + (["Payment Date"] if only_filled else [])
     columns = st.multiselect("Columns", list(df.columns), default=basic, key="np_cols" + col) or basic
     a, b = st.columns(2)
     with a:
@@ -1736,7 +1741,7 @@ def number_print(col, only_filled=False):
     view.insert(0, "S. No.", range(1, len(view) + 1))
     printed = view.copy()
     if with_photo:
-        printed.insert(1, "Photo", [p or "" for p in student_photos(keep["Application Number"], 140)])
+        printed.insert(1, "Photo", [p or "" for p in student_photos(keep["Admission Application Number"], 140)])
     titles = [(college_name(), 22, "#0F2A4A"), ("Scholarship सूची" if only_filled else f"{col} सूची", 17, "#0F2A4A")]
     titles += [(ugpg, 15, "#0F2A4A")] if ugpg != "All" else []
     titles += [(f"Subject: {sub}", 15, "#0F2A4A")] if sub != "All" else []
@@ -1819,6 +1824,9 @@ def p7_foil(master):
                 if "Eligibility" in live.columns:  # CCE वाले "Eligibility Name" में Eligibility का data
                     old = live.get("Eligibility Name", pd.Series("", index=live.index)).fillna("")
                     live["Eligibility Name"] = old.where(old != "", live["Eligibility"])
+                if "Student Abc Id" in live.columns:  # Unique ID खाली हो तो CCE में ABC Id
+                    old = live.get("Unique ID", pd.Series("", index=live.index)).fillna("")
+                    live["Unique ID"] = old.where(old != "", live["Student Abc Id"])
                 p7_authorized_db = live
                 # आपके द्वारा मांगे गए सटीक 22 कॉलम का फ़्रेमवर्क
                 cce_requested_cols = [
@@ -1832,20 +1840,20 @@ def p7_foil(master):
 
                 # स्पेलिंग्स और विसंगतियों को ठीक करने के लिए ट्रांसलेशन मैप
                 column_mapping_fixes = {
-                    "Unique Id": "Unique ID", "Student Abc Id": "Unique ID", "Unique ID": "Unique ID",
+                    "Unique Id": "Unique ID", "Unique ID": "Unique ID",
                     "Date Of Birth": "Date of Birth", "Date of Birth": "Date of Birth",
                     "Duretion": "Duration", "Duration": "Duration",
                     "Email Id": "Email ID", "Email ID": "Email ID", 
                     "Year": "Current Year", "Current Year": "Current Year",
-                    "Application Number": "Admission Application Number", "Admission Application Number": "Admission Application Number",
+                    "Admission Application Number": "Admission Application Number", "Admission Application Number": "Admission Application Number",
                     "Enrollment No": "Enrollment No.", "Enrollment No.": "Enrollment No."
                 }
                 
                 filtered_cce = p7_authorized_db.copy()
                 filtered_cce = filtered_cce.rename(columns=column_mapping_fixes)
 
-                if "Application Number" in filtered_cce.columns and "Admission Application Number" not in filtered_cce.columns:
-                    filtered_cce["Admission Application Number"] = filtered_cce["Application Number"]
+                if "Admission Application Number" in filtered_cce.columns and "Admission Application Number" not in filtered_cce.columns:
+                    filtered_cce["Admission Application Number"] = filtered_cce["Admission Application Number"]
                 if "Year" in filtered_cce.columns and "Current Year" not in filtered_cce.columns:
                     filtered_cce["Current Year"] = filtered_cce["Year"]
 
@@ -2817,7 +2825,7 @@ def page_cce():
         return
 
     maximum = st.number_input("अधिकतम अंक", 1, 100, 20)
-    cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
+    cols = ["Roll No.", "Admission Application Number", "Student Name", "Father Name", "CCE Marks Obtained", "CCE Attendance Status", "Remark"]
     if "Remark" not in df.columns:
         df["Remark"] = ""
     view = keep.reindex(columns=cols).fillna("")
@@ -2842,7 +2850,7 @@ def page_result():
     st.caption("Result Status में Pass, Fail या ATKT लिखें।")
     df = load()
     columns = ["Marks Obtained", "Result Status"]
-    locked = ["Application Number", "Student Name", "Degree"]
+    locked = ["Admission Application Number", "Student Name", "Degree"]
     if df.empty:
         return st.info("अभी कोई प्रवेश नहीं है।")
     new, shown = grid_edit(df[locked + columns], "res", locked)
@@ -2959,7 +2967,7 @@ def check_rows(df, groups, rules, approved, exempt):
                 if col not in exempt:
                     cell[col] = "blank"
             elif valid and norm(value) not in valid:
-                cell[col] = "ok2" if row["Application Number"] in approved else "bad"
+                cell[col] = "ok2" if row["Admission Application Number"] in approved else "bad"
         marks[i] = cell
     return marks
 
@@ -3034,7 +3042,7 @@ def thumbnail(path, side=48):
 
 
 def photos(numbers):
-    """photos/<Application Number>.jpg हो तो वही, वरना college का logo।"""
+    """photos/<Admission Application Number>.jpg हो तो वही, वरना college का logo।"""
     images = [p for p in sorted(os.listdir(".")) if p.lower().endswith((".png", ".jpg", ".jpeg"))]
     logo = next((p for p in images if "college" in p.lower()), next((p for p in images if "pratap" in p.lower()), ""))
     default = thumbnail(logo) if logo else None
@@ -3042,7 +3050,7 @@ def photos(numbers):
 
 
 # इन column के शब्दों से app मिलान/गणना करता है, इसलिए इनके अक्षर नहीं बदलते
-NO_CASE = ["Application Number", "Academic Year", "Current Year", "Duration", "Result Status",
+NO_CASE = ["Admission Application Number", "Academic Year", "Current Year", "Duration", "Result Status",
            "Promotion Status", "CCE Attendance Status", "File Type", "Uploaded File Name", "Email ID"]
 
 
@@ -3065,7 +3073,7 @@ def page_master():
     st.download_button(f"📥 यही List Excel में ({len(view)})", excel(view), "filtered.xlsx")
     grid = view.copy()
     grid.insert(0, "S.No.", range(1, len(grid) + 1))
-    grid.insert(1, "📷 Photo", photos(df.loc[view.index, "Application Number"]))
+    grid.insert(1, "📷 Photo", photos(df.loc[view.index, "Admission Application Number"]))
     first = [c for c in ["S.No.", "📷 Photo", "Academic Year", "Admission Year", "Admission Session"] if c in grid.columns]
     grid = grid[first + [c for c in grid.columns if c not in first]]
     pictures = {"📷 Photo": st.column_config.ImageColumn("📷 Photo", width="small")}
@@ -3384,7 +3392,7 @@ function save() {{
 
 
 def approved_numbers(df):
-    """N3/N4 में approve हुए students के Application Number।"""
+    """N3/N4 में approve हुए students के Admission Application Number।"""
     if not os.path.exists("nep_master_perma_db.db"):
         return set()
     try:
@@ -3392,8 +3400,8 @@ def approved_numbers(df):
             keys = {str(k).strip() for (k,) in con.execute("SELECT student_key FROM subject_approvals")}
     except sqlite3.Error:
         return set()
-    hit = df["Roll No."].str.strip().isin(keys) | df["Application Number"].str.strip().isin(keys)
-    return set(df.loc[hit, "Application Number"])
+    hit = df["Roll No."].str.strip().isin(keys) | df["Admission Application Number"].str.strip().isin(keys)
+    return set(df.loc[hit, "Admission Application Number"])
 
 
 def build_report(df):
@@ -3422,10 +3430,10 @@ def build_report(df):
         for i, row in data.iterrows():
             why = reason(row, marks[i])
             if why:
-                problems.append({"Level": "UG" if data is ug else "PG", "Application Number": row["Application Number"], "Roll No.": row["Roll No."],
+                problems.append({"Level": "UG" if data is ug else "PG", "Admission Application Number": row["Admission Application Number"], "Roll No.": row["Roll No."],
                                  "Student Name": row["Student Name"], "Degree": row["Degree"], "Branch": row["Branch"], "कारण": why,
-                                 "Approved": "हाँ" if row["Application Number"] in approved else "नहीं"})
-    problems = pd.DataFrame(problems, columns=["Level", "Application Number", "Roll No.", "Student Name", "Degree", "Branch", "कारण", "Approved"])
+                                 "Approved": "हाँ" if row["Admission Application Number"] in approved else "नहीं"})
+    problems = pd.DataFrame(problems, columns=["Level", "Admission Application Number", "Roll No.", "Student Name", "Degree", "Branch", "कारण", "Approved"])
 
     blocks = []  # Sheet 4: Branch-wise विषय
     for branch, part in ug.groupby(ug["Branch"].replace("", "(खाली)")):
@@ -3490,7 +3498,7 @@ def build_report(df):
 def full_backup(df):
     """एक folder में: Master Data Excel, CCE Marks Excel और Photos।"""
     folder = "Admission Master Database/"
-    cce_cols = ["Roll No.", "Application Number", "Student Name", "Father Name", "Degree", "Branch", "Subject",
+    cce_cols = ["Roll No.", "Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Subject",
                 "Current Year", "CCE Marks Obtained", "CCE Attendance Status"]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -3531,8 +3539,8 @@ def page_backup():
         new = read_backup(f)
     except Exception as e:
         return st.error(f"फ़ाइल पढ़ी नहीं जा सकी: {e}")
-    if new.empty or not {"Application Number", "Student Name"} <= set(new.columns):
-        return st.error("इसमें Application Number और Student Name वाला data नहीं है।")
+    if new.empty or not {"Admission Application Number", "Student Name"} <= set(new.columns):
+        return st.error("इसमें Admission Application Number और Student Name वाला data नहीं है।")
     st.info(f"फ़ाइल में {len(new)} रिकॉर्ड हैं, अभी Master में {len(df)} हैं।")
     sure = switch("restore", "✅ पक्का: पुराना Master data बदलेगा", "⚠️ पुराना data बदलने की पुष्टि करें")
     if st.button("💥 Backup से Data वापस लाएँ", type="primary", disabled=not sure):
@@ -5562,7 +5570,7 @@ def load_permanent_data(course_type):
     pg = MASTER["Degree"].map(IS_PG).astype(bool)
     data = MASTER[(pg if course_type == "PG" else ~pg) & (MASTER["Degree"] != "")].reset_index(drop=True)
     # विषय वाले column पहले रखें, ताकि PW की पहचान 'CCE Marks' से न हो जाए
-    first = [c for c in ["Application Number", "Student Name", "Father Name", "Degree", "Branch", "Minor Subjects",
+    first = [c for c in ["Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Minor Subjects",
                          "MDC Subjects", "Vocational Subjects", "PW/Ap/CE Subjects"] if c in data.columns]
     return data[first + [c for c in data.columns if c not in first]]
 
