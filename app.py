@@ -26,7 +26,7 @@ MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
 COLS = ["Academic Year", "Admission Year", "Admission Session", "Admission Application Number", "Student Abc Id", "Student Name", "Father Name",
         "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address", "Eligibility",
         "Subject Code", "Subject", "Degree", "Branch", "Minor Subjects", "MDC Subjects", "Vocational Subjects",
-        "PW/Ap/CE Subjects", "Duration", "Current Year", "Scholarship Name", "Payment Fee", "Admission Date", "Status",
+        "PW/Ap/CE Subjects", "Duration", "Current Year", "Admission Fee", "Scholarship Name", "Admission Date", "Payment Fee", "Status",
         "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", "CCE Marks Obtained",
         "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type",
         "Payment Date"]  # Payment Date: Scholarship के filter के लिए, आखिर में
@@ -620,8 +620,7 @@ def page_new():
         r["Email ID"] = b.text_input("Email ID")
         r["Address"] = st.text_area("Address")
         a, b = pair()
-        r["Admission Date"] = a.text_input("Admission Date (DD-MM-YYYY)")
-        r["Eligibility"] = b.text_input("Eligibility (जैसे 12th)")
+        r["Eligibility"] = a.text_input("Eligibility (जैसे 12th)")
         a, b = pair()
         r["Degree"] = a.text_input("Degree (जैसे B.A.)")
         r["Branch"] = b.text_input("Branch")
@@ -632,7 +631,10 @@ def page_new():
         r["MDC Subjects"] = a.text_input("MDC Subjects")
         r["PW/Ap/CE Subjects"] = b.text_input("PW/Ap/CE Subjects")
         a, b = pair()
-        r["Scholarship Name"] = a.text_input("Scholarship Name")
+        r["Admission Fee"] = a.text_input("Admission Fee")
+        r["Scholarship Name"] = b.text_input("Scholarship Name")
+        a, b = pair()
+        r["Admission Date"] = a.text_input("Admission Date (DD-MM-YYYY)")
         r["Duration"] = b.text_input("Duration (साल)", placeholder="खाली छोड़ें तो Degree से अपने आप")
         row = pd.DataFrame([{k: str(v).strip() for k, v in r.items()}])
         year_now = fill_year_duration(pd.concat([load(), row], ignore_index=True).fillna(""))["Current Year"].iloc[-1]
@@ -710,6 +712,8 @@ ADMISSION_HEADINGS = {
     "Degree": "degree degreename coursename course classname class programme program programmename programname",
     "Branch": "branch branchname",
     "Current Year": "currentyear year",
+    "Admission Fee": "admissionfee admissionfees",
+    "Admission Date": "admissiondate dateofadmission",
     "Scholarship Name": "scholarshipname scholarship",
     "Roll No.": "rollno rollnumber",
     "Enrollment No.": "enrollmentno enrollmentnumber enrolmentno enrolmentnumber",
@@ -928,7 +932,6 @@ ADMISSION_FORMAT = [
     ("Mobile Number", False, "10 अंक", "9999999999"),
     ("Email ID", False, "Email", "asha@example.com"),
     ("Address", False, "पूरा पता", "Gwalior"),
-    ("Admission Date", False, "DD-MM-YYYY", "01-07-2026"),
     ("Eligibility", False, "Eligibility Name", "12th"),
     ("Degree", True, "जैसे B.A., B.Sc., M.A. (UG/PG panel इसी से तय होता है)", "B.A."),
     ("Branch", False, "Major / Branch", "History"),
@@ -936,7 +939,9 @@ ADMISSION_FORMAT = [
     ("Vocational Subjects", False, "Vocational विषय", "Computer Application"),
     ("MDC Subjects", False, "MDC विषय", "Economics"),
     ("PW/Ap/CE Subjects", False, "Project / Apprenticeship / CE", "Community Engagement"),
+    ("Admission Fee", False, "Fee की राशि", "5000"),
     ("Scholarship Name", False, "Scholarship का नाम", "Post Matric Scholarship"),
+    ("Admission Date", False, "DD-MM-YYYY", "01-07-2026"),
     ("Duration", False, "कोर्स के साल", "3"),
     ("Current Year", False, "1st Year / 2nd Year / 3rd Year / 4th Year", "1st Year"),
 ]
