@@ -764,7 +764,7 @@ def apply_mapping(rows, mapping):
 
 def fixed_columns():
     """App के fix column, जिनके सामने file का column चुनते हैं।"""
-    names = [c for c, *_ in ADMISSION_FORMAT] + ["Unique ID", "Roll No.", "Enrollment No."]
+    names = [c for c, *_ in ADMISSION_FORMAT]  # Admission के 19 column
     return [c for c in names if c not in SYSTEM]
 
 
