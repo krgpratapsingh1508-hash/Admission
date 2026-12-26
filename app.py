@@ -3254,39 +3254,44 @@ def page_subject():
             names = names[years[names.index] == year]
         table_df = duration_table(names, df.loc[names.index, "Duration"])  # Master Data में जो Duration है वही
         options = sorted({"1", "2", "3", "4", "5", "6"} | set(table_df["Select Duration"]))
-        st.caption(f"📚 {year}: {len(table_df)} विषय, {len(names)} students। सिर्फ़ जिस विषय की Duration बदलेंगे, वही update होगा।")
+        st.caption(f"📚 {year}: {table_df['Subject Name'].nunique()} विषय, {len(names)} students। बदलाव सिर्फ़ उसी लाइन के students पर होगा।")
         part = filter_bar(table_df, "durbar")
-        new = st.data_editor(part, hide_index=True, use_container_width=True, disabled=["Subject Name", "Master में अभी"],
+        new = st.data_editor(part, hide_index=True, use_container_width=True, disabled=["Subject Name", "Students"],
                              key=f"durgrid{year}{hash(tuple(part.itertuples(index=False, name=None)))}",  # data बदले तो table नई
                              height=35 * (len(part) + 1) + 3,  # पूरी list, बिना अंदर के scroll
                              column_config={"Select Duration": st.column_config.SelectboxColumn("Select Duration", options=options, required=True)})
         if st.button(f"💾 Apply & Update Durations ({year})", type="primary", use_container_width=True):
-            changed = {n: v for n, old, v in zip(new["Subject Name"], part["Select Duration"], new["Select Duration"])
-                       if v != old and "," not in v and v != "खाली"}  # सिर्फ़ एक Duration ही लागू होती है
-            if not changed:
+            changes = [(n, old, v) for n, old, v in zip(new["Subject Name"], part["Select Duration"], new["Select Duration"]) if v != old]
+            if not changes:
                 st.info("किसी विषय की Duration बदली नहीं गई।")
                 return
-            hit = names[names.isin(list(changed))]
-            df.loc[hit.index, "Duration"] = hit.map(changed)
+            before = df.loc[names.index, "Duration"].fillna("").str.strip()  # बदलने से पहले वाली
+            count = 0
+            for name, old, value in changes:
+                hit = names.index[(names == name) & (before == old)]
+                df.loc[hit, "Duration"] = value
+                count += len(hit)
             save(df)
-            settings = read_json("portal_settings.json")  # आगे आने वाले नए students के लिए याद रखें
-            by_year = settings.get("year_durations", {})
+            # आगे आने वाले नए students के लिए वही विषय याद रखें जिसकी अब एक ही Duration है
+            touched = {n for n, _, _ in changes}
+            now = {n: set(df.loc[names.index[names == n], "Duration"]) for n in touched}
+            one = {n: v.pop() for n, v in now.items() if len(v) == 1}
+            settings = read_json("portal_settings.json")
+            by_year, every = settings.get("year_durations", {}), settings.get("durations", {})
             if year == "All Year":
-                by_year = {y: {n: v for n, v in d.items() if n not in changed} for y, d in by_year.items()}
-                write_json("portal_settings.json", durations={**settings.get("durations", {}), **changed}, year_durations=by_year)
+                by_year = {y: {n: v for n, v in d.items() if n not in touched} for y, d in by_year.items()}
+                every = {**{n: v for n, v in every.items() if n not in touched}, **one}
             else:
-                write_json("portal_settings.json", year_durations={**by_year, year: {**by_year.get(year, {}), **changed}})
-            done(f"{year}: {len(changed)} विषय, {len(hit)} students की Duration update हो गई।")
+                by_year = {**by_year, year: {**{n: v for n, v in by_year.get(year, {}).items() if n not in touched}, **one}}
+            write_json("portal_settings.json", durations=every, year_durations=by_year)
+            done(f"{year}: {count} students की Duration update हो गई।")
 
 
 def duration_table(names, durations):
-    """हर विषय की Duration, students के data से। एक से ज़्यादा हों तो सब, जैसे '1, 2'।"""
-    rows = []
-    for name, part in durations.fillna("").str.strip().groupby(names):
-        counts = part.value_counts()
-        rows.append([name, ", ".join(sorted(d or "खाली" for d in counts.index)),
-                     ", ".join(f"{d or 'खाली'} साल: {n}" for d, n in counts.items())])
-    return pd.DataFrame(rows, columns=["Subject Name", "Select Duration", "Master में अभी"])
+    """हर विषय की Duration वैसी ही जैसी data में लिखी है; अलग Duration हो तो अलग लाइन।"""
+    data = pd.DataFrame({"Subject Name": names, "Select Duration": durations.fillna("").str.strip()})
+    return data.value_counts(sort=False).rename("Students").reset_index().sort_values(
+        ["Subject Name", "Select Duration"], ignore_index=True)
 
 
 def subject_names(df):
