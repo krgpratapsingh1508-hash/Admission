@@ -851,12 +851,24 @@ def pending_list():
                 if i % 2 == 0:
                     boxes = st.columns(2)
                 taken = {st.session_state[other] for other in keys.values() if other != k}
-                boxes[i % 2].selectbox(col, [blank] + [c for c in sources if c not in taken], key=k)
+                options = [blank] + [c for c in sources if c not in taken]
+                if col != "Gender":
+                    boxes[i % 2].selectbox(col, options, key=k)
+                    continue
+                left, right = boxes[i % 2].columns(2)
+                source = left.selectbox(col, options, key=k)
+                gender_fill = None  # file में Gender न हो या कहीं खाली हो तो दाईं तरफ़ से सब में भरें
+                if source == blank or (rows[source].fillna("").astype(str).str.strip() == "").any():
+                    gender_fill = right.selectbox("सब खाली में भरें", ["Female", "Male", "Other"], index=None,
+                                                  placeholder="चुनें", key="gender_" + name)
             pairs = [(st.session_state[k], col) for col, k in keys.items() if st.session_state[k] in sources]
             unused = [c for c in sources if c not in {src for src, _ in pairs}]
             if unused:
                 st.warning(f"ये column Master में नहीं जाएँगे: {', '.join(unused)}")
             ready = capital_data(apply_mapping(rows, pairs))  # पहले से Pending फ़ाइल भी
+            if gender_fill:
+                old = ready.get("Gender", pd.Series("", index=ready.index)).fillna("").astype(str).str.strip()
+                ready = ready.assign(Gender=old.where(old != "", gender_fill.upper()))
             st.markdown("**2️⃣ Preview** — Approve करने पर data ऐसे जाएगा।")
             table(ready.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore"))
             number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
