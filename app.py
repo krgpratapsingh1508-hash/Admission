@@ -334,9 +334,13 @@ const inputs = data.columns.map((name, i) => {
   document.querySelector(".f").appendChild(make("th")).appendChild(box);
   return box;
 });
+function words(text) {  // "ram, sita" → इनमें से कोई भी; सिर्फ़ number हों तो space से भी अलग
+  return text.toLowerCase().split(/[,;\\n\\t]+/).map(p => p.trim())
+    .flatMap(p => /^[0-9 ]+$/.test(p) ? p.split(/ +/) : [p]).filter(p => p);
+}
 function filter() {
-  const terms = inputs.map((box, i) => [i, box.value.trim().toLowerCase()]).filter(t => t[1]);
-  found = data.rows.filter(row => terms.every(([i, q]) => String(row[i]).toLowerCase().includes(q)));
+  const terms = inputs.map((box, i) => [i, words(box.value)]).filter(t => t[1].length);
+  found = data.rows.filter(row => terms.every(([i, list]) => list.some(q => String(row[i]).toLowerCase().includes(q))));
   if (order.way) found = [...found].sort((a, b) => order.way * compare(String(a[order.column]), String(b[order.column])));
   draw();
 }
@@ -431,9 +435,13 @@ function head() {
     inputs.push(box);
   });
 }
+function words(text) {  // "ram, sita" → इनमें से कोई भी; सिर्फ़ number हों तो space से भी अलग
+  return text.toLowerCase().split(/[,;\\n\\t]+/).map(p => p.trim())
+    .flatMap(p => /^[0-9 ]+$/.test(p) ? p.split(/ +/) : [p]).filter(p => p);
+}
 function filter() {
-  const terms = inputs.map((box, i) => [i, box.value.trim().toLowerCase()]).filter(t => t[1]);
-  found = rows.map((r, n) => n).filter(n => terms.every(([i, q]) => rows[n][i].toLowerCase().includes(q)));
+  const terms = inputs.map((box, i) => [i, words(box.value)]).filter(t => t[1].length);
+  found = rows.map((r, n) => n).filter(n => terms.every(([i, list]) => list.some(q => rows[n][i].toLowerCase().includes(q))));
   if (order.way) found.sort((a, b) => order.way * compare(rows[a][order.column], rows[b][order.column]));
   draw();
 }
@@ -507,17 +515,27 @@ def grid_edit(view, key, locked, choices=None, labels=None):
     return data, data if shown is None else data.iloc[shown]
 
 
+def search_pattern(text):
+    """'ram, sita, laxman' → इनमें से कोई भी। सिर्फ़ number हों तो space से भी अलग।"""
+    parts = []
+    for part in re.split(r"[,;\n\t]+", text):
+        part = part.strip()
+        parts += part.split() if re.fullmatch(r"[\d\s]+", part) else [part]
+    return "|".join(re.escape(x) for x in parts if x)
+
+
 def filter_bar(df, key):
     """एक ही line में: column चुनें, खोजें, और Ascending / Descending क्रम।"""
     a, b, c, d = st.columns([2, 3, 2, 2])
     every = "सभी column"
     where = a.selectbox("🔎 किसमें खोजें", [every] + list(df.columns), key=key + "_where")
-    text = b.text_input("खोजें", key=key + "_text", placeholder="🔎 खोजें...").strip()
+    text = b.text_input("खोजें", key=key + "_text", placeholder="एक या कई: ram, sita, laxman").strip()
     by = c.selectbox("↕️ Sort column", ["-- नहीं --"] + list(df.columns), key=key + "_by")
     down = d.selectbox("क्रम", ["▲ Ascending", "▼ Descending"], key=key + "_way").startswith("▼")
-    if text:
+    pattern = search_pattern(text)
+    if pattern:
         cells = df[list(df.columns) if where == every else [where]].fillna("").astype(str)
-        df = df[cells.apply(lambda col: col.str.contains(text, case=False, regex=False)).any(axis=1)]
+        df = df[cells.apply(lambda col: col.str.contains(pattern, case=False, regex=True)).any(axis=1)]
     if len(df.columns) <= 8:  # छोटी table: हर column का अलग filter, एक ही line में
         st.markdown(f"""<style>.st-key-{key}_cf [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap;overflow-x:auto}}
 .st-key-{key}_cf [data-testid="stColumn"]{{min-width:150px!important;flex:1 0 150px!important}}</style>""",
@@ -538,8 +556,9 @@ def filter_bar(df, key):
 
 def search(df, key):
     q = st.text_input("🔍 नाम या Admission Application Number से खोजें", key=key)
-    if q:
-        hit = df["Student Name"].str.contains(q, case=False, regex=False) | df["Admission Application Number"].str.contains(q, case=False, regex=False)
+    pattern = search_pattern(q)
+    if pattern:
+        hit = df["Student Name"].str.contains(pattern, case=False) | df["Admission Application Number"].str.contains(pattern, case=False)
         df = df[hit]
     df = filter_bar(df, key)
     return df
@@ -6270,7 +6289,7 @@ elif LEVEL == "N5":
                     )
                     
                     if search_query:
-                        mask = df_to_show.astype(str).apply(lambda row: row.str.contains(search_query, case=False).any(), axis=1)
+                        mask = df_to_show.astype(str).apply(lambda row: row.str.contains(search_pattern(search_query) or re.escape(search_query), case=False).any(), axis=1)
                         df_to_show = df_to_show[mask]
                 
                     # --- 🛠️ सटीक लाइव कॉलम डिटेक्शन ---
