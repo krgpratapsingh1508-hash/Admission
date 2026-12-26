@@ -3086,7 +3086,10 @@ def page_master():
     if not lock:
         buttons([("view", "🔎 Search Table"), ("delete", "🗑️ Delete Table"), ("edit", "✏️ Edit Table")], mode, "mode")
     edited = view
-    version = f"{hash((tuple(view.index), tuple(view.columns)))}{len(pending)}"
+    if mode != "view":  # Edit / Delete में भी खोज
+        grid = grid.loc[filter_bar(grid.drop(columns="📷 Photo"), "masterfind").index]
+        st.caption(f"🔎 {len(grid)} रिकॉर्ड दिख रहे हैं। खोज बदलने से पहले अपने बदलाव Save कर लें।")
+    version = f"{hash((tuple(grid.index), tuple(view.columns)))}{len(pending)}"  # खोज बदले तो table नई
     if mode == "view":
         show_list(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
     elif mode == "delete":
@@ -3094,7 +3097,7 @@ def page_master():
         with st.container(key="seltable"):
             event = st.dataframe(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460,
                                  on_select="rerun", selection_mode="multi-row", key="del" + version)
-        picked = [view.index[p] for p in event.selection.rows if p < len(view)]
+        picked = [grid.index[p] for p in event.selection.rows if p < len(grid)]
         if st.button(f"🗑️ Delete Selected Rows ({len(picked)})", type="primary", disabled=not picked, use_container_width=True):
             pending.update(picked)
             st.rerun()
