@@ -718,6 +718,15 @@ DROP, KEEP = "❌ हटाएँ", "➕ इसी नाम से रखें
 SYSTEM = ["Academic Year", "Admission Year", "Admission Session", "Status", "File Type", "Uploaded File Name"]
 
 
+def capital_data(df):
+    """Upload हुई फ़ाइल का data CAPITAL में (heading और app के अपने column वैसे ही)।"""
+    out = df.copy()
+    for c in out.columns:
+        if c not in SYSTEM and c not in NO_CASE:
+            out[c] = out[c].fillna("").astype(str).str.upper()
+    return out
+
+
 def clean_headings(df):
     """ऊपर title की लाइनें हों तो असली heading वाली row ढूँढें, दोहरे column हटाएँ।"""
     numbers = set(ADMISSION_HEADINGS["Application Number"].split())
@@ -841,7 +850,7 @@ def pending_list():
             unused = [c for c in sources if c not in {src for src, _ in pairs}]
             if unused:
                 st.warning(f"ये column Master में नहीं जाएँगे: {', '.join(unused)}")
-            ready = apply_mapping(rows, pairs)
+            ready = capital_data(apply_mapping(rows, pairs))  # पहले से Pending फ़ाइल भी
             st.markdown("**2️⃣ Preview** — Approve करने पर data ऐसे जाएगा।")
             table(ready.drop(columns=["Status", "File Type", "Uploaded File Name"], errors="ignore"))
             number = ready.get("Application Number", pd.Series("", index=ready.index)).astype(str).str.strip()
@@ -964,7 +973,7 @@ def excel_upload():
         frames = []
         for f in files:
             try:
-                df = clean_headings(read_any(f))
+                df = capital_data(clean_headings(read_any(f)))
             except Exception as e:
                 st.error(f"{f.name}: फ़ाइल पढ़ी नहीं जा सकी ({e})")
                 return pending_list()
@@ -1362,7 +1371,8 @@ def match3_update():
             status.append((False, why))
             continue
         # jis file me column hi nahi hai, us column ko chheda nahi jayega
-        vals = {t: _upd_n(r[c]) for t, c in src.items() if c in have}
+        vals = {t: _upd_n(r[c]) if t in NO_CASE else str(_upd_n(r[c])).upper()
+                for t, c in src.items() if c in have}
         if hits[0] not in seen:
             seen[hits[0]] = {}
             found.append(hits[0])
