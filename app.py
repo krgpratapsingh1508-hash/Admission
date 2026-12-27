@@ -28,8 +28,7 @@ COLS = ["Academic Year", "Admission Year", "Admission Session", "Admission Appli
         "Subject Code", "Subject", "Degree", "Branch", "Minor Subjects", "MDC Subjects", "Vocational Subjects",
         "PW/Ap/CE Subjects", "Duration", "Current Year", "Admission Fee", "Scholarship Name", "Admission Date", "Status",
         "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", "CCE Marks Obtained",
-        "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type",
-        "Payment Date"]  # Payment Date: Scholarship के filter के लिए, आखिर में
+        "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type"]
 MAX_CUSTOM = 8  # System tab से बनने वाले अपने column
 BASIC = ["Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Current Year"]
 FILE_TYPES = ['admission file', 'admission fee file', 'unique id file', 'roll no file', 'enrollment file', 'promotion file', 'result file']
@@ -290,7 +289,7 @@ def load(path=MASTER):
     df = df.drop(columns=[c for c in df.columns
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
     df = plain_dates(merge_repeated(df))
-    df = df.drop(columns=[c for c in df.columns if str(c).strip().lower() == "payment fee"])  # यह column हटा दिया
+    df = df.drop(columns=[c for c in df.columns if str(c).strip().lower() in ("payment fee", "payment date")])  # ये column हटा दिए
     wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
     for c in wanted:
         if c not in df.columns:
@@ -1708,11 +1707,6 @@ def page_list():
         if value != "All":
             keep = keep[keep[col] == value]
             extra = f"{col} :- {value}"
-    if switch("paydate", "📆 Payment Date से Filter चालू", "📆 Payment Date से Filter करें"):
-        a, b = st.columns(2)
-        start, end = a.date_input("कब से", format="DD/MM/YYYY"), b.date_input("कब तक", format="DD/MM/YYYY")
-        paid = pd.to_datetime(keep["Payment Date"], dayfirst=True, errors="coerce", format="mixed")
-        keep = keep[(paid >= pd.Timestamp(start)) & (paid <= pd.Timestamp(end))]
     keep = search(keep, "list")
 
     titles = []
@@ -1820,7 +1814,7 @@ def number_print(col, only_filled=False):
         keep = keep[keep[col] == state] if only_filled else keep[(keep[col].str.strip() != "") == (state == f"{col} वाले")]
     keep = search(keep, "np_q" + col).sort_values([col, "Student Name"], kind="stable")
 
-    basic = [col, "Admission Application Number", "Student Name", "Father Name", "Subject"] + (["Payment Date"] if only_filled else [])
+    basic = [col, "Admission Application Number", "Student Name", "Father Name", "Subject"]
     columns = st.multiselect("Columns", list(df.columns), default=basic, key="np_cols" + col) or basic
     a, b = st.columns(2)
     with a:
@@ -1875,7 +1869,7 @@ def page_scholarship():
     number_print("Scholarship Name", only_filled=True)
     st.divider()
     if switch("schedit", "✍️ Scholarship भरने वाला हिस्सा खुला है", "✍️ Scholarship का नाम भरना हो तो खोलें"):
-        edit_marks(["Scholarship Name", "Payment Date"], "sch")
+        edit_marks(["Scholarship Name"], "sch")
 
 
 def page_promotion():
