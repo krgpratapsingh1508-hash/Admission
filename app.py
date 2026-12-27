@@ -3517,11 +3517,11 @@ def show_dashboard(table, names, status, key):
 {box}{{background:linear-gradient(135deg,#243447,#3B5B85);border-radius:22px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(36,52,71,.22)}}
 .stApp {box} [data-testid="stWidgetLabel"] p{{color:#fff!important;font-size:17px;font-weight:800}}
 .stApp {box} [role="radiogroup"]{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}}
-.stApp {box} label[data-baseweb="radio"]{{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
-.stApp {box} label[data-baseweb="radio"]>div:first-child{{display:none}}
-.stApp {box} label[data-baseweb="radio"] p{{color:#fff!important;font-weight:800;font-size:16px}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#FFD166;border-color:#FFD166;box-shadow:0 4px 14px rgba(255,209,102,.55);transform:scale(1.06)}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#243447!important}}
+.stApp {box} :is(label[data-testid="stRadioOption"],label[data-baseweb="radio"]){{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
+.stApp {box} label[data-baseweb="radio"]>div:first-child,.stApp {box} label[data-testid="stRadioOption"] div:has(+[data-testid="stMarkdownContainer"]){{display:none}}
+.stApp {box} :is(label[data-testid="stRadioOption"],label[data-baseweb="radio"]) p{{color:#fff!important;font-weight:800;font-size:16px}}
+.stApp {box} :is(label[data-testid="stRadioOption"],label[data-baseweb="radio"]):has(input:checked){{background:#FFD166;border-color:#FFD166;box-shadow:0 4px 14px rgba(255,209,102,.55);transform:scale(1.06)}}
+.stApp {box} :is(label[data-testid="stRadioOption"],label[data-baseweb="radio"]):has(input:checked) p{{color:#243447!important}}
 </style>""", unsafe_allow_html=True)
     years = table["Session"].tolist()[::-1]  # नया साल पहले
     with st.container(key=key):
