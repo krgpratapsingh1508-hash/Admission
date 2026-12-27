@@ -3281,6 +3281,23 @@ def page_subject():
         st.divider()
         p15_heading("📚 Bulk Subject-Wise Duration Settings (Admin Control)",
                     "🔓 <b>अनलॉक मोड सक्रिय:</b> किसी भी विषय के सामने <b>Select Duration</b> पर दबाकर उसकी अवधि बदलें। UG = 3, PG = 2 पहले से भरा है।")
+        empty = df["Degree"].str.strip() == ""
+        if empty.any():
+            st.warning(f"{int(empty.sum())} students की Degree खाली है। नीचे से भरें।")
+            label = df.loc[empty, "Subject"].str.strip().replace("", "(Subject खाली)")
+            pick = st.selectbox("किन students में भरें (Subject के हिसाब से)", ["-- चुनें --", "सभी खाली Degree वाले"] + sorted(set(label)), key="fill_pick")
+            a, b = st.columns(2)
+            degree = a.text_input("Degree (जैसे B.A.)", key="fill_degree").strip()
+            years = b.selectbox("Duration (साल)", ["1", "2", "3", "4", "5", "6"], index=2, key="fill_duration")
+            hit = label.index if pick == "सभी खाली Degree वाले" else label.index[label == pick]
+            if st.button(f"💾 {len(hit)} students में Degree व Duration भरें", type="primary", use_container_width=True,
+                         disabled=not (degree and len(hit))):
+                df.loc[hit, "Degree"] = degree
+                df.loc[hit, "Duration"] = years
+                save(df)
+                done(f"{len(hit)} students में Degree और Duration भर दी गई।")
+            st.divider()
+
         names = subject_names(df)
         names = names[names != ""]
         if names.empty:
