@@ -3379,9 +3379,9 @@ def data_status(df):
     """साल और UG/PG वार: कितने students का कौन सा data भरा है।"""
     years = admission_year_of(df)
     level = df["Degree"].map(lambda d: "" if not str(d).strip() else ("PG" if is_pg(d) else "UG"))
-    newest = max([2027] + [int(y) for y in years if y])
+    found = [int(y) for y in years if y]
     rows = []
-    for year in [str(y) for y in range(2014, newest + 1)]:
+    for year in [str(y) for y in (range(min(found), max(found) + 1) if found else [])]:
         row = {"Session": year}
         for kind, columns in DATA_KINDS.items():
             for lv in ("UG", "PG"):
@@ -3393,9 +3393,54 @@ def data_status(df):
     return rows
 
 
-def data_dashboard():
-    """हर साल का कौन सा data आ गया: app के data से अपने आप ✔, बाहर वाला data हाथ से ✔।"""
+def dashboard_html(table, names):
+    """सजी हुई Dashboard table: Settings और login page दोनों पर, phone में पूरी आ जाती है।"""
+    css = """<style>
+.dw{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 14px 36px rgba(150,70,20,.18);margin:14px 0 6px;border:2px solid #FFD38A}
+.dw-top{background:linear-gradient(120deg,#7B2038,#C2410C 55%,#F59E0B);padding:16px 16px 14px;text-align:center}
+.dw-top *{color:#fff!important}.dw-top b{display:block;font-size:22px;font-weight:800}
+.dw-bar{height:12px;border-radius:12px;background:rgba(255,255,255,.3);margin:10px 0 6px;overflow:hidden}
+.dw-bar i{display:block;height:12px;border-radius:12px;background:linear-gradient(90deg,#FFF3A0,#fff)}
+.dw table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;margin:0}
+.dw th,.dw td{border:0!important;text-align:center!important;padding:6px 0!important;line-height:1.2}
+.dw th{font-size:12px;font-weight:800;color:#fff!important}
+.dw th.yh{background:#3B1C32}.dw th.k0{background:#2563EB}.dw th.k1{background:#16A34A}.dw th.k2{background:#EA580C}.dw th.k3{background:#7C3AED}
+.dw th.s0{background:#DBEAFE;color:#1D4ED8!important}.dw th.s1{background:#DCFCE7;color:#15803D!important}
+.dw th.s2{background:#FFEDD5;color:#C2410C!important}.dw th.s3{background:#EDE9FE;color:#6D28D9!important}
+.dw td{border-bottom:1px solid #F6E6CC!important}
+.dw td.y{font-weight:800;font-size:15px;color:#7B2038}
+.dw .c0{background:#F5F9FF}.dw .c1{background:#F4FDF6}.dw .c2{background:#FFF8F0}.dw .c3{background:#F9F7FF}
+.dw u,.dw s{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;text-decoration:none;vertical-align:middle}
+.dw u{background:linear-gradient(135deg,#34D399,#15803D);color:#fff;font-weight:800;font-size:13px;box-shadow:0 3px 7px rgba(21,128,61,.35)}
+.dw s{border:2px dashed #E5A9A0;box-sizing:border-box}
+.dw em{font-style:normal;font-weight:800;font-size:12px;border-radius:20px;padding:3px 5px;background:#FEF3C7;color:#92400E}
+.dw em.full{background:#15803D;color:#fff}.dw em.zero{background:#FEE2E2;color:#B91C1C}
+.dw-key{display:flex;justify-content:center;gap:22px;padding:10px;font-weight:700;color:#3B1C32;font-size:14px}
+</style>"""
+    total, got = len(table) * len(names), int(table["Done"].sum())
+    percent = got * 100 // total
+    html = css + (f'<div class="dw"><div class="dw-top"><b>📊 हमारे Data की स्थिति</b>'
+                  f'<div class="dw-bar"><i style="width:{percent}%"></i></div>'
+                  f'<span>{table["Session"].iloc[0]} से {table["Session"].iloc[-1]} तक · <strong>{percent}%</strong> data तैयार</span></div>'
+                  '<table><colgroup><col style="width:14%">' + '<col style="width:9.25%">' * len(names)
+                  + '<col style="width:12%"></colgroup><tr><th class="yh" rowspan="2">साल</th>')
+    html += "".join(f'<th class="k{k}" colspan="2">{title}</th>' for k, title in
+                    enumerate(("📝<br>प्रवेश", "🎓<br>Enroll", "🆔<br>Unique ID", "🔢<br>Roll No.")))
+    html += '<th class="yh" rowspan="2">कुल</th></tr><tr>'
+    html += "".join(f'<th class="s{k}">UG</th><th class="s{k}">PG</th>' for k in range(4)) + "</tr>"
+    for _, row in table.iterrows():
+        html += f'<tr><td class="y">{row["Session"]}</td>'
+        html += "".join(f'<td class="c{i // 2}">{"<u>✔</u>" if row[c] else "<s></s>"}</td>' for i, c in enumerate(names))
+        look = "full" if row["Done"] == len(names) else ("zero" if not row["Done"] else "")
+        html += f'<td><em class="{look}">{row["Done"]}/{len(names)}</em></td></tr>'
+    return html + '</table><div class="dw-key"><span><u>✔</u> आ गया</span><span><s></s> बाकी</span></div></div>'
+
+
+def dashboard_table():
+    """(हर साल की स्थिति, ✔ वाली table, column के नाम)। Master में साल न हो तो (None, None, None)।"""
     status = data_status(load())
+    if not status:
+        return None, None, None
     names = [c for c in status[0] if c != "Session"]
     manual = read_json("portal_settings.json").get("dashboard_ticks", {})
     rows = []
@@ -3404,23 +3449,29 @@ def data_dashboard():
         left = [c.replace(" Data", "") for c in names if not ticks[c]]
         rows.append({"S. No.": n, "Session": item["Session"], **ticks, "Done": sum(ticks.values()),
                      "बाकी": ", ".join(left) or "✅ पूरा"})
-    table = pd.DataFrame(rows)
-    total = len(rows) * len(names)
-    got = int(table["Done"].sum())
-    a, b, c = st.columns(3)
-    a.metric("✅ हो गया", got)
-    b.metric("⏳ बाकी", total - got)
-    c.metric("📈 प्रतिशत", f"{got * 100 // total}%")
-    st.progress(got / total)
-    st.caption("app में data होने पर ✔ अपने आप लगता है। जो data app के बाहर है, उस पर आप खुद ✔ लगाकर Save करें।")
-    new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
-                         disabled=["S. No.", "Session", "Done", "बाकी"], key=f"dash{hash(str(rows))}",
-                         column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
-    if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
-        ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
-        write_json("portal_settings.json", dashboard_ticks=ticks)
-        done("Dashboard save हो गया।")
-    st.download_button("📥 Dashboard Excel में", excel(new.replace({True: "✔", False: ""})), "dashboard.xlsx")
+    return status, pd.DataFrame(rows), names
+
+
+def data_dashboard():
+    """हर साल का कौन सा data आ गया: app के data से अपने आप ✔, बाहर वाला data हाथ से ✔।"""
+    status, table, names = dashboard_table()
+    if table is None:
+        return st.info("Master Data में अभी कोई Admission Year नहीं है।")
+    public = switch("public_dash", "👁️ Login page पर दिख रहा है", "🙈 Login page से छिपा है",
+                    read_json("portal_settings.json").get("show_dashboard", True))
+    if public != read_json("portal_settings.json").get("show_dashboard", True):
+        write_json("portal_settings.json", show_dashboard=public)
+    st.markdown(dashboard_html(table, names), unsafe_allow_html=True)
+    edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
+    with edit:
+        new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
+                             disabled=["S. No.", "Session", "Done", "बाकी"], key=f"dash{hash(str(table.values.tolist()))}",
+                             column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
+        if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
+            ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
+            write_json("portal_settings.json", dashboard_ticks=ticks)
+            done("Dashboard save हो गया।")
+    st.download_button("📥 Dashboard Excel में", excel(new.assign(**{c: new[c].map({True: "✔", False: ""}) for c in names})), "dashboard.xlsx")
     with st.expander("🔢 कितने students का data भरा है (भरा / कुल)"):
         counts = pd.DataFrame([{"Session": item["Session"], **{c.replace(" Data", ""): f"{item[c][0]} / {item[c][1]}" for c in names}}
                                for item in status if any(item[c][1] for c in names)])
@@ -3800,6 +3851,10 @@ if "user" not in ss:
             with st.container(border=True):
                 st.markdown("**📢 सूचना पटल**")
                 st.markdown(notice)
+        if read_json("portal_settings.json").get("show_dashboard", True):
+            _, table, names = dashboard_table()
+            if table is not None:
+                st.markdown(dashboard_html(table, names), unsafe_allow_html=True)
     st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
