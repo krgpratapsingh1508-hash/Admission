@@ -3317,7 +3317,8 @@ def default_duration(degree, current):
 
 def page_settings():
     cfg, ps = read_json("pre_login_view_config.json"), read_json("portal_settings.json")
-    one, two, three, four, five = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists", "🖥️ System"])
+    one, two, three, four, five, six = st.tabs(["📢 Notice", "🖼️ Header", "🔤 नाम व Hide", "📋 Lists", "🖥️ System",
+                                                "📊 Dashboard"])
     with one:
         notice = st.text_area("सूचना पटल", read_json("notice_board_schema.json").get("notice_text", ""), height=160)
         show = switch("notice", "👁️ Login page पर दिख रहा है", "🙈 Login page से छिपा है", ps.get("show_notice", True))
@@ -3366,6 +3367,67 @@ def page_settings():
             done("नाम बदल गए।")
         custom_columns_tool()
         extra_columns_tool()
+    with six:
+        data_dashboard()
+
+
+DATA_KINDS = {"Admission": [], "Enrollment": ["Enrollment No.", "Application Enrollment No."],
+              "Unique ID": ["Unique ID"], "Roll No.": ["Roll No."]}
+
+
+def data_status(df):
+    """साल और UG/PG वार: कितने students का कौन सा data भरा है।"""
+    years = admission_year_of(df)
+    level = df["Degree"].map(lambda d: "" if not str(d).strip() else ("PG" if is_pg(d) else "UG"))
+    newest = max([2027] + [int(y) for y in years if y])
+    rows = []
+    for year in [str(y) for y in range(2014, newest + 1)]:
+        row = {"Session": year}
+        for kind, columns in DATA_KINDS.items():
+            for lv in ("UG", "PG"):
+                part = df[(years == year) & (level == lv)]
+                filled = len(part) if not columns else int(part[columns].fillna("").apply(
+                    lambda col: col.str.strip() != "").any(axis=1).sum())
+                row[f"{lv} {kind} Data"] = (filled, len(part))
+        rows.append(row)
+    return rows
+
+
+def data_dashboard():
+    """हर साल का कौन सा data आ गया: app के data से अपने आप ✔, बाहर वाला data हाथ से ✔।"""
+    status = data_status(load())
+    names = [c for c in status[0] if c != "Session"]
+    manual = read_json("portal_settings.json").get("dashboard_ticks", {})
+    rows = []
+    for n, item in enumerate(status, 1):
+        ticks = {c: item[c][0] > 0 or c in manual.get(item["Session"], []) for c in names}
+        left = [c.replace(" Data", "") for c in names if not ticks[c]]
+        rows.append({"S. No.": n, "Session": item["Session"], **ticks, "Done": sum(ticks.values()),
+                     "बाकी": ", ".join(left) or "✅ पूरा"})
+    table = pd.DataFrame(rows)
+    total = len(rows) * len(names)
+    got = int(table["Done"].sum())
+    a, b, c = st.columns(3)
+    a.metric("✅ हो गया", got)
+    b.metric("⏳ बाकी", total - got)
+    c.metric("📈 प्रतिशत", f"{got * 100 // total}%")
+    st.progress(got / total)
+    st.caption("app में data होने पर ✔ अपने आप लगता है। जो data app के बाहर है, उस पर आप खुद ✔ लगाकर Save करें।")
+    new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
+                         disabled=["S. No.", "Session", "Done", "बाकी"], key=f"dash{hash(str(rows))}",
+                         column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
+    if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
+        ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
+        write_json("portal_settings.json", dashboard_ticks=ticks)
+        done("Dashboard save हो गया।")
+    st.download_button("📥 Dashboard Excel में", excel(new.replace({True: "✔", False: ""})), "dashboard.xlsx")
+    with st.expander("🔢 कितने students का data भरा है (भरा / कुल)"):
+        counts = pd.DataFrame([{"Session": item["Session"], **{c.replace(" Data", ""): f"{item[c][0]} / {item[c][1]}" for c in names}}
+                               for item in status if any(item[c][1] for c in names)])
+        if counts.empty:
+            st.info("अभी किसी साल का data नहीं है।")
+        else:
+            st.dataframe(counts, hide_index=True, use_container_width=True)
 
 
 def custom_columns_tool():
