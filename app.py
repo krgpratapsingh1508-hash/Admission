@@ -211,6 +211,20 @@ def admission_year_of(df):
     return df["Admission Year"].str.extract(r"(20\d\d)")[0].fillna("")
 
 
+def auto_status(df):
+    """Status अपने आप: दाखिल student = Regular Student। उसी Admission Year और विषय की Roll list आ चुकी हो
+    और किसी का Roll No. न हो तो Dropout; बाद में Roll आ जाए तो फिर Regular Student।
+    EX-STUDENT, Pending या हाथ से लिखा कोई और Status नहीं बदलता।"""
+    now = df["Status"].fillna("").str.strip().str.upper()
+    has_roll = df.get("Roll No.", pd.Series("", index=df.index)).fillna("").str.strip() != ""
+    group = [admission_year_of(df), subject_names(df)]
+    listed = has_roll.groupby(group).transform("any")  # इस साल-विषय की Roll list आ चुकी है
+    regular = now.isin(["", "ADMITTED", "REGULAR STUDENT"])
+    df.loc[regular | (has_roll & (now == "DROPOUT")), "Status"] = "Regular Student"
+    df.loc[regular & listed & ~has_roll, "Status"] = "Dropout"
+    return df
+
+
 def fill_year_duration(df):
     """Current Year अपने आप: सबसे नया Admission Year = 1st Year, उससे पिछला = 2nd Year ...
     Duration पूरी होने पर "Passout" (Status EX-STUDENT हो तो "EX-STUDENT")।"""
@@ -220,6 +234,7 @@ def fill_year_duration(df):
         by_year, every = settings.get("year_durations", {}), settings.get("durations", {})  # save की हुई Duration
         df.loc[blank, "Duration"] = [by_year.get(y, {}).get(n) or every.get(n) or default_duration(d, "") for y, n, d in zip(
             admission_year_of(df.loc[blank]), subject_names(df.loc[blank]), df.loc[blank, "Degree"])]
+    df = auto_status(df)
     auto = df["Admission Year"].map(session_for)  # साल से Session अपने आप
     df["Admission Session"] = auto.where(auto != "", df["Admission Session"])
     admitted = pd.to_numeric(df["Admission Year"].str.extract(r"(20\d\d)")[0], errors="coerce")
@@ -297,7 +312,7 @@ def approve_new(new):
     key = new.get("Admission Application Number", pd.Series("", index=new.index)).astype(str).str.strip()
     ok = (key != "") & ~key.isin(set(master["Admission Application Number"].str.strip())) & ~key.duplicated()
     if ok.any():
-        added = new[ok].assign(Status="Admitted")
+        added = new[ok].assign(Status="Regular Student")
         save(pd.concat([master, added], ignore_index=True).fillna(""))
     return int(ok.sum()), new[~ok]
 
@@ -3477,7 +3492,7 @@ def strength_table(df, academic):
     admitted = pd.to_numeric(admission_year_of(df), errors="coerce")
     duration = pd.to_numeric(df["Duration"], errors="coerce")
     number = academic - admitted + 1
-    live = (number >= 1) & (number <= duration) & (df["Status"].fillna("").str.strip().str.upper() != "EX-STUDENT")
+    live = (number >= 1) & (number <= duration) & ~df["Status"].fillna("").str.strip().str.upper().isin(["EX-STUDENT", "DROPOUT"])
     part = df[live]
     data = pd.DataFrame({"विषय": subject_names(part).replace("", "(विषय खाली)"),
                          "Duration": duration[live].astype(int), "Year": number[live].astype(int)})
