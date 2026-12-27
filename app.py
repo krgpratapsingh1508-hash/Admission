@@ -3382,8 +3382,8 @@ def page_settings():
         data_dashboard()
 
 
-DATA_KINDS = {"Admission": [], "Enrollment": ["Enrollment No.", "Application Enrollment No."],
-              "Unique ID": ["Unique ID"], "Roll No.": ["Roll No."]}
+DATA_KINDS = {"Admission": [], "Unique ID": ["Unique ID"], "Enrollment": ["Enrollment No.", "Application Enrollment No."],
+              "Roll No.": ["Roll No."], "Promotion": ["Promotion Status"]}
 
 
 def data_status(df):
@@ -3419,16 +3419,16 @@ def dashboard_html(table, names, status):
 .dv-ring{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none}
 .dv-ring span{width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
 .dv-year{font-size:26px;font-weight:800;line-height:1.1}.dv-say{font-size:13px;font-weight:700;color:#66758A}
-.dv-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dv-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .dv-tile{border-radius:14px;padding:7px 2px;text-align:center;line-height:1.25}
-.dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:11px}
+.dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:10px;overflow-wrap:anywhere}
 .dv-tile small{display:block;font-size:10px;font-weight:700}
 .dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF0C9;color:#8A5A00}.dv-tile.n{background:#EEF1F5;color:#8591A3}
 .dv-st{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 .dv-st span{background:#EAF1FF;color:#1F4D8F;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
 </style>"""
-    kinds = (("Admission", "📝", "प्रवेश"), ("Enrollment", "🎓", "Enroll"), ("Unique ID", "🆔", "Unique ID"),
-             ("Roll No.", "🔢", "Roll No."))
+    kinds = (("Admission", "📝", "Admission"), ("Unique ID", "🆔", "Unique ID"), ("Enrollment", "🎓", "Enroll"),
+             ("Roll No.", "🔢", "Roll No."), ("Promotion", "⬆️", "Promotion"))
     html = (css + '<div class="dv"><div class="dv-h"><b>📊 साल वार Data</b><div class="dv-key">'
             '<span class="g">पूरा आ गया</span><span class="a">आधा</span><span class="n">बाकी</span></div></div><div class="dv-list">')
     for item, (_, row) in reversed(list(zip(status, table.iterrows()))):  # नया साल सबसे ऊपर
