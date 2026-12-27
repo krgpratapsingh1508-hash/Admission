@@ -290,6 +290,8 @@ def load(path=MASTER):
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
     df = plain_dates(merge_repeated(df))
     df = df.drop(columns=[c for c in df.columns if str(c).strip().lower() in ("payment fee", "payment date")])  # ये column हटा दिए
+    if "Degree" in df.columns:
+        df["Degree"] = df["Degree"].astype(str).str.replace(r"\s+", "", regex=True)  # Degree में space नहीं
     wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
     for c in wanted:
         if c not in df.columns:
