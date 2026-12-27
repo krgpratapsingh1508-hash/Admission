@@ -1572,6 +1572,8 @@ def college_logo():
     name = next((p for p in sorted(os.listdir("."))
                  if p.lower().replace(" ", "").replace("_", "").replace("-", "").startswith("collegelogo")
                  and p.lower().endswith((".png", ".jpg", ".jpeg"))), "")
+    name = name or next((p for p in sorted(os.listdir("."))  # न हो तो banner वाला logo
+                         if "pratap" in p.lower() and p.lower().endswith((".png", ".jpg", ".jpeg"))), "")
     if not name:
         return ""
     with open(name, "rb") as f:
@@ -1592,6 +1594,8 @@ def print_page(table_df, titles, landscape, size, font, row_height, logo=""):
     top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
     if logo:  # logo बाईं तरफ़, text बीच में
         top = f"<img class='logo' src='{logo}' alt=''><div class='text'>{top}</div><span class='logo'></span>"
+    else:  # logo न हो तो भी heading की lines एक के नीचे एक
+        top = f"<div class='text'>{top}</div>"
     return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
 @page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
 body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -3519,8 +3523,19 @@ def show_strength(key):
         html += f'<td class="t">{row["कुल"]}</td></tr>'
     html += '<tr class="all"><td class="s">कुल</td><td></td>' + "".join(f"<td>{int(table[c].sum())}</td>" for c in heads)
     st.markdown(html + f"<td>{total}</td></tr></table></div>", unsafe_allow_html=True)
-    st.download_button("📥 Excel", excel(table[["विषय", "Duration"] + heads + ["कुल"]]), f"students_{academic}.xlsx",
-                       key=key + "_excel")
+    if "user" not in ss:  # Excel, Print, PDF सिर्फ़ login के बाद
+        return
+    report = table[["विषय", "Duration"] + heads + ["कुल"]].astype(object)
+    report.loc[len(report) + len(df)] = ["कुल", ""] + [int(table[c].sum()) for c in heads] + [total]
+    st.download_button("📥 Excel", excel(report), f"students_{academic}.xlsx", key=key + "_excel")
+    if not switch(key + "_print", "🖨️ Print / PDF बंद करें", "🖨️ Print / PDF"):
+        return
+    report.insert(0, "S. No.", list(range(1, len(report))) + [""])
+    titles = [(college_name(), 22, "#0F2A4A"), (f"विषय वार students — Academic Year {academic}", 17, "#0F2A4A")]
+    if length != "सभी":
+        titles.append((f"Duration: {length} साल", 14, "#0F2A4A"))
+    page = print_page(report, titles, len(heads) > 3, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, college_logo())
+    components.html(page, height=460, scrolling=True)  # ऊपर Print और PDF के button
 
 
 def dashboard_table():
