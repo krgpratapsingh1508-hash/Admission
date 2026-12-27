@@ -3393,7 +3393,8 @@ def data_status(df):
     return rows
 
 
-def dashboard_html(table, names):
+def dashboard_html(table, names, status):
+    import html as html_lib
     """सजी हुई Dashboard table: Settings और login page दोनों पर, phone में पूरी आ जाती है।"""
     css = """<style>
 .dw{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 14px 36px rgba(150,70,20,.18);margin:14px 0 6px;border:2px solid #FFD38A}
@@ -3415,6 +3416,8 @@ def dashboard_html(table, names):
 .dw s{border:2px dashed #E5A9A0;box-sizing:border-box}
 .dw em{font-style:normal;font-weight:800;font-size:12px;border-radius:20px;padding:3px 5px;background:#FEF3C7;color:#92400E}
 .dw em.full{background:#15803D;color:#fff}.dw em.zero{background:#FEE2E2;color:#B91C1C}
+.dw small{display:block;font-size:10px;font-weight:800;color:#15803D;margin-top:2px;min-height:12px}
+.dw td.st small{color:#3B1C32;font-size:9px;overflow-wrap:anywhere;padding:0 2px}
 .dw-key{display:flex;justify-content:center;gap:22px;padding:10px;font-weight:700;color:#3B1C32;font-size:14px}
 </style>"""
     total, got = len(table) * len(names), int(table["Done"].sum())
@@ -3422,17 +3425,19 @@ def dashboard_html(table, names):
     html = css + (f'<div class="dw"><div class="dw-top"><b>📊 हमारे Data की स्थिति</b>'
                   f'<div class="dw-bar"><i style="width:{percent}%"></i></div>'
                   f'<span>{table["Session"].iloc[0]} से {table["Session"].iloc[-1]} तक · <strong>{percent}%</strong> data तैयार</span></div>'
-                  '<table><colgroup><col style="width:14%">' + '<col style="width:9.25%">' * len(names)
-                  + '<col style="width:12%"></colgroup><tr><th class="yh" rowspan="2">साल</th>')
+                  '<table><colgroup><col style="width:11%">' + '<col style="width:7.6%">' * len(names)
+                  + '<col style="width:9%"><col style="width:19.2%"></colgroup><tr><th class="yh" rowspan="2">साल</th>')
     html += "".join(f'<th class="k{k}" colspan="2">{title}</th>' for k, title in
                     enumerate(("📝<br>प्रवेश", "🎓<br>Enroll", "🆔<br>Unique ID", "🔢<br>Roll No.")))
-    html += '<th class="yh" rowspan="2">कुल</th></tr><tr>'
+    html += '<th class="yh" rowspan="2">कुल</th><th class="yh" rowspan="2">Status</th></tr><tr>'
     html += "".join(f'<th class="s{k}">UG</th><th class="s{k}">PG</th>' for k in range(4)) + "</tr>"
-    for _, row in table.iterrows():
+    for item, (_, row) in zip(status, table.iterrows()):
         html += f'<tr><td class="y">{row["Session"]}</td>'
-        html += "".join(f'<td class="c{i // 2}">{"<u>✔</u>" if row[c] else "<s></s>"}</td>' for i, c in enumerate(names))
+        html += "".join(f'<td class="c{i // 2}">{"<u>✔</u>" if row[c] else "<s></s>"}<small>{item[c][0] or ""}</small></td>'
+                        for i, c in enumerate(names))  # ✔ के नीचे कितने students का data है
         look = "full" if row["Done"] == len(names) else ("zero" if not row["Done"] else "")
-        html += f'<td><em class="{look}">{row["Done"]}/{len(names)}</em></td></tr>'
+        lines = "".join(f"<small>{html_lib.escape(part)}</small>" for part in row["Status"].split(", ") if part)
+        html += f'<td><em class="{look}">{row["Done"]}/{len(names)}</em></td><td class="st">{lines or "—"}</td></tr>'
     return html + '</table><div class="dw-key"><span><u>✔</u> आ गया</span><span><s></s> बाकी</span></div></div>'
 
 
@@ -3443,12 +3448,17 @@ def dashboard_table():
         return None, None, None
     names = [c for c in status[0] if c != "Session"]
     manual = read_json("portal_settings.json").get("dashboard_ticks", {})
+    df = load()  # Master के Status column की गिनती, साल वार
+    states = df["Status"].fillna("").str.strip().str.upper().replace("", "खाली")
+    by_year = states.groupby(admission_year_of(df))
+    counts = {y: ", ".join(f"{k}: {v}" for k, v in part.value_counts().items()) for y, part in by_year}
     rows = []
     for n, item in enumerate(status, 1):
         ticks = {c: item[c][0] > 0 or c in manual.get(item["Session"], []) for c in names}
         left = [c.replace(" Data", "") for c in names if not ticks[c]]
         rows.append({"S. No.": n, "Session": item["Session"], **ticks, "Done": sum(ticks.values()),
-                     "बाकी": ", ".join(left) or "✅ पूरा"})
+                     "बाकी": ", ".join(left) or "✅ पूरा",
+                     "Status": counts.get(item["Session"], "")})
     return status, pd.DataFrame(rows), names
 
 
@@ -3461,11 +3471,11 @@ def data_dashboard():
                     read_json("portal_settings.json").get("show_dashboard", True))
     if public != read_json("portal_settings.json").get("show_dashboard", True):
         write_json("portal_settings.json", show_dashboard=public)
-    st.markdown(dashboard_html(table, names), unsafe_allow_html=True)
+    st.markdown(dashboard_html(table, names, status), unsafe_allow_html=True)
     edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
     with edit:
         new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
-                             disabled=["S. No.", "Session", "Done", "बाकी"], key=f"dash{hash(str(table.values.tolist()))}",
+                             disabled=["S. No.", "Session", "Done", "बाकी", "Status"], key=f"dash{hash(str(table.values.tolist()))}",
                              column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
         if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
             ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
@@ -3852,9 +3862,9 @@ if "user" not in ss:
                 st.markdown("**📢 सूचना पटल**")
                 st.markdown(notice)
         if read_json("portal_settings.json").get("show_dashboard", True):
-            _, table, names = dashboard_table()
+            status, table, names = dashboard_table()
             if table is not None:
-                st.markdown(dashboard_html(table, names), unsafe_allow_html=True)
+                st.markdown(dashboard_html(table, names, status), unsafe_allow_html=True)
     st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
