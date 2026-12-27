@@ -167,6 +167,13 @@ button[data-baseweb="tab"][aria-selected="true"] p{color:#fff!important}
 .stApp .st-key-n5 [data-testid="stMetric"]{border-color:#b7c7ee;border-top:5px solid #5b4bdb;background:#eef3ff}
 .stApp .st-key-n5 button[data-testid^="stBaseButton-primary"]{background:linear-gradient(135deg,#1a3c6e,#5b4bdb)!important}
 .stApp .st-key-n5 button[data-testid^="stBaseButton-primary"] p{color:#fff!important}
+[class*="st-key-open_"] details{border:0!important;background:transparent!important}
+[class*="st-key-open_"] summary{border-radius:20px!important;padding:18px 16px!important;box-shadow:0 8px 22px rgba(60,30,20,.18)}
+.st-key-open_dash summary{background:linear-gradient(120deg,#243447,#3B5B85)!important}
+.st-key-open_str summary{background:linear-gradient(120deg,#0F766E,#22A06B)!important}
+.stApp [class*="st-key-open_"] summary p{color:#fff!important;font-size:18px;font-weight:800}
+.stApp [class*="st-key-open_"] summary svg,.stApp [class*="st-key-open_"] summary [data-testid="stIconMaterial"]{color:#fff!important;fill:#fff}
+[class*="st-key-open_"] [data-testid="stExpanderDetails"]{padding:4px 0}
 @media(prefers-reduced-motion:reduce){.sunwrap,.rays,.bird,.st-key-login_box [data-testid="stForm"]{animation:none!important}}
 </style>""", unsafe_allow_html=True)
 ss = st.session_state
@@ -3962,8 +3969,11 @@ if "user" not in ss:
         if read_json("portal_settings.json").get("show_dashboard", True):
             status, table, names = dashboard_table()
             if table is not None:
-                show_dashboard(table, names, status, "login_year")
-                show_strength("login_str")
+                # button जैसे नहीं: सजी हुई पट्टी, दबाने पर खुले / बंद हो
+                with st.container(key="open_dash"), st.expander("📊 साल वार Data — देखने के लिए छुएँ"):
+                    show_dashboard(table, names, status, "login_year")
+                with st.container(key="open_str"), st.expander("👩‍🎓 विषय वार students — देखने के लिए छुएँ"):
+                    show_strength("login_str")
     st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
