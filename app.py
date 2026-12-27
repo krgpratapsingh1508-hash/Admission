@@ -761,6 +761,8 @@ ADMISSION_HEADINGS = {
     "Mobile Number": "mobilenumber mobileno mobile contactnumber contactno",
     "Email ID": "emailid email",
     "Eligibility": "eligibility eligibilityname",
+    "Subject Code": "subjectcode subcode",
+    "Subject": "subject subjectname",
     "Degree": "degree degreename coursename course classname class programme program programmename programname",
     "Branch": "branch branchname",
     "Current Year": "currentyear year",
@@ -844,7 +846,7 @@ def apply_mapping(rows, mapping):
 
 def fixed_columns():
     """App के fix column, जिनके सामने file का column चुनते हैं।"""
-    names = [c for c, *_ in ADMISSION_FORMAT]  # Admission के 19 column
+    names = [c for c, *_ in ADMISSION_FORMAT]  # Admission format के column
     return [c for c in names if c not in SYSTEM]
 
 
@@ -985,6 +987,8 @@ ADMISSION_FORMAT = [
     ("Email ID", False, "Email", "asha@example.com"),
     ("Address", False, "पूरा पता", "Gwalior"),
     ("Eligibility", False, "Eligibility Name", "12th"),
+    ("Subject Code", False, "विषय का code", "101"),
+    ("Subject", False, "विषय का नाम", "History"),
     ("Degree", True, "जैसे B.A., B.Sc., M.A. (UG/PG panel इसी से तय होता है)", "B.A."),
     ("Branch", False, "Major / Branch", "History"),
     ("Minor Subjects", False, "Minor विषय", "Political Science"),
