@@ -258,8 +258,27 @@ def fill_year_duration(df):
 
 
 def plain_dates(df):
-    """Excel की तारीख '2026-06-30 00:00:00' को '30-06-2026' करें।"""
-    return df.replace(r"^\s*(\d{4})-(\d{2})-(\d{2})[ T]00:00:00(\.0+)?\s*$", r"\3-\2-\1", regex=True)
+    """पूरे app में तारीख एक ही format में: DD/MM/YYYY (समय हटा दिया जाता है)।"""
+    months = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+    time = r"(?:(?:\s+|T)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]m)?)?\s*$"
+    year_first = r"(?i)^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})" + time
+    day_first = r"(?i)^\s*(\d{1,2})([-/.])(\d{1,2})\2(\d{4})" + time
+    named = rf"(?i)^\s*({'|'.join(months)})[a-z]*\.?\s+(\d{{1,2}}),?\s+(\d{{4}})" + time
+
+    def fix(value):
+        if not isinstance(value, str):
+            return value
+        if m := re.match(year_first, value):
+            day, month, year = int(m[3]), int(m[2]), m[1]
+        elif m := re.match(day_first, value):
+            day, month, year = int(m[1]), int(m[3]), m[4]
+        elif m := re.match(named, value):
+            day, month, year = int(m[2]), months.index(m[1].lower()) + 1, m[3]
+        else:
+            return value
+        return f"{day:02d}/{month:02d}/{year}" if 1 <= day <= 31 and 1 <= month <= 12 else value
+
+    return df.apply(lambda column: column.map(fix))
 
 
 def load(path=MASTER):
@@ -282,7 +301,7 @@ def load(path=MASTER):
 def save(df, path=MASTER):
     if os.path.exists(path):
         shutil.copy(path, path + ".bak")  # पिछली कॉपी सुरक्षित
-    df = df.fillna("")
+    df = plain_dates(df.fillna(""))
     if "Email ID" in df.columns:
         df = df.assign(**{"Email ID": df["Email ID"].astype(str).str.lower()})
     df.to_csv(path, index=False)
@@ -665,7 +684,7 @@ def page_new():
         r["Father Name"] = b.text_input("Father Name")
         a, b = pair()
         r["Mother Name"] = a.text_input("Mother Name")
-        r["Date of Birth"] = b.text_input("Date of Birth (DD-MM-YYYY)")
+        r["Date of Birth"] = b.text_input("Date of Birth (DD/MM/YYYY)")
         a, b = pair()
         r["Gender"] = a.selectbox("Gender", ["Female", "Male", "Other"])
         r["Category"] = b.selectbox("Category", ["General", "OBC", "SC", "ST"])
@@ -691,7 +710,7 @@ def page_new():
         r["Admission Fee"] = a.text_input("Admission Fee")
         r["Scholarship Name"] = b.text_input("Scholarship Name")
         a, b = pair()
-        r["Admission Date"] = a.text_input("Admission Date (DD-MM-YYYY)")
+        r["Admission Date"] = a.text_input("Admission Date (DD/MM/YYYY)")
         r["Duration"] = b.text_input("Duration (साल)", placeholder="खाली छोड़ें तो Degree से अपने आप")
         row = pd.DataFrame([{k: str(v).strip() for k, v in r.items()}])
         year_now = fill_year_duration(pd.concat([load(), row], ignore_index=True).fillna(""))["Current Year"].iloc[-1]
@@ -985,7 +1004,7 @@ ADMISSION_FORMAT = [
     ("Student Name", True, "विद्यार्थी का पूरा नाम", "Asha Sharma"),
     ("Father Name", False, "पिता का नाम", "Ramesh Sharma"),
     ("Mother Name", False, "माता का नाम", "Sunita Sharma"),
-    ("Date of Birth", False, "DD-MM-YYYY", "15-07-2008"),
+    ("Date of Birth", False, "DD/MM/YYYY", "15/07/2008"),
     ("Gender", False, "Male / Female / Other", "Female"),
     ("Category", False, "General / OBC / SC / ST", "OBC"),
     ("Mobile Number", False, "10 अंक", "9999999999"),
@@ -1002,7 +1021,7 @@ ADMISSION_FORMAT = [
     ("PW/Ap/CE Subjects", False, "Project / Apprenticeship / CE", "Community Engagement"),
     ("Admission Fee", False, "Fee की राशि", "5000"),
     ("Scholarship Name", False, "Scholarship का नाम", "Post Matric Scholarship"),
-    ("Admission Date", False, "DD-MM-YYYY", "01-07-2026"),
+    ("Admission Date", False, "DD/MM/YYYY", "01/07/2026"),
     ("Duration", False, "कोर्स के साल", "3"),
     ("Current Year", False, "1st Year / 2nd Year / 3rd Year / 4th Year", "1st Year"),
 ]
@@ -1690,7 +1709,7 @@ def page_list():
             extra = f"{col} :- {value}"
     if switch("paydate", "📆 Payment Date से Filter चालू", "📆 Payment Date से Filter करें"):
         a, b = st.columns(2)
-        start, end = a.date_input("कब से"), b.date_input("कब तक")
+        start, end = a.date_input("कब से", format="DD/MM/YYYY"), b.date_input("कब तक", format="DD/MM/YYYY")
         paid = pd.to_datetime(keep["Payment Date"], dayfirst=True, errors="coerce", format="mixed")
         keep = keep[(paid >= pd.Timestamp(start)) & (paid <= pd.Timestamp(end))]
     keep = search(keep, "list")
@@ -4063,7 +4082,7 @@ function tick() {
   const day = get({day: "2-digit"}), mon = get({month: "short"}), yr = get({year: "numeric"});
   put("t", get({hour: "2-digit", minute: "2-digit"}));
   put("wd", get({weekday: "long"}));
-  put("full", day + " " + mon + " " + yr);
+  put("full", day + "/" + get({month: "2-digit"}).padStart(2, "0") + "/" + yr);
   put("day", day);
   put("mon", mon.toUpperCase());
   put("yr", yr);
@@ -4497,7 +4516,7 @@ def add_approval(student_key, prefix, approved_by):
         VALUES (?, ?, ?, ?)
         ON CONFLICT(student_key, panel_prefix) DO UPDATE SET
             approved_by = excluded.approved_by, approved_at = excluded.approved_at
-    """, (student_key, prefix, approved_by, datetime.datetime.now().strftime("%d-%m-%Y %H:%M")))
+    """, (student_key, prefix, approved_by, datetime.datetime.now().strftime("%d/%m/%Y %H:%M")))
     conn.commit()
 
 
@@ -4549,7 +4568,7 @@ def render_print_button(df, title, button_label="🖨️ इस लिस्ट 
     <body>
         <div class="hdr">
             <h2>{title}</h2>
-            <p class="meta">तारीख़: {datetime.datetime.now().strftime('%d-%m-%Y %H:%M')} &nbsp;|&nbsp; पेज: A4 ({_orient_txt}) &nbsp;|&nbsp; <b>कुल रिकॉर्ड: {len(_pdf)}</b></p>
+            <p class="meta">तारीख़: {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')} &nbsp;|&nbsp; पेज: A4 ({_orient_txt}) &nbsp;|&nbsp; <b>कुल रिकॉर्ड: {len(_pdf)}</b></p>
         </div>
         {table_html}
         <div class="foot">— लिस्ट समाप्त • कुल {len(_pdf)} रिकॉर्ड —</div>
