@@ -257,6 +257,11 @@ def fill_year_duration(df):
     return df
 
 
+def plain_dates(df):
+    """Excel की तारीख '2026-06-30 00:00:00' को '30-06-2026' करें।"""
+    return df.replace(r"^\s*(\d{4})-(\d{2})-(\d{2})[ T]00:00:00(\.0+)?\s*$", r"\3-\2-\1", regex=True)
+
+
 def load(path=MASTER):
     if os.path.exists(path) and os.path.getsize(path):
         df = pd.read_csv(path, dtype=str).fillna("")
@@ -265,7 +270,7 @@ def load(path=MASTER):
     # Excel के खाली "Unnamed" column हटाएँ (जिनमें data है वे रहेंगे)
     df = df.drop(columns=[c for c in df.columns
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
-    df = merge_repeated(df)
+    df = plain_dates(merge_repeated(df))
     wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
     for c in wanted:
         if c not in df.columns:
@@ -724,7 +729,7 @@ def tidy(df):
     known = {c.lower().rstrip("."): c for c in COLS}
     known["email"] = "Email ID"
     known["application number"] = "Admission Application Number"
-    return df.rename(columns=lambda c: known.get(str(c).strip().lower().rstrip("."), str(c).strip())).fillna("")
+    return plain_dates(df.rename(columns=lambda c: known.get(str(c).strip().lower().rstrip("."), str(c).strip())).fillna(""))
 
 
 def read_any(f):
