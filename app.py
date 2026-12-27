@@ -3394,51 +3394,71 @@ def data_status(df):
 
 
 def dashboard_html(table, names, status):
+    """हर साल का एक छोटा card: गोल प्रगति-चक्र, चार रंगीन खाने और Master का Status।"""
     import html as html_lib
-    """सजी हुई Dashboard table: Settings और login page दोनों पर, phone में पूरी आ जाती है।"""
     css = """<style>
-.dw{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 14px 36px rgba(150,70,20,.18);margin:14px 0 6px;border:2px solid #FFD38A}
-.dw-top{background:linear-gradient(120deg,#7B2038,#C2410C 55%,#F59E0B);padding:16px 16px 14px;text-align:center}
-.dw-top *{color:#fff!important}.dw-top b{display:block;font-size:22px;font-weight:800}
-.dw-bar{height:12px;border-radius:12px;background:rgba(255,255,255,.3);margin:10px 0 6px;overflow:hidden}
-.dw-bar i{display:block;height:12px;border-radius:12px;background:linear-gradient(90deg,#FFF3A0,#fff)}
-.dw table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;margin:0}
-.dw th,.dw td{border:0!important;text-align:center!important;padding:6px 0!important;line-height:1.2}
-.dw th{font-size:12px;font-weight:800;color:#fff!important}
-.dw th.yh{background:#3B1C32}.dw th.k0{background:#2563EB}.dw th.k1{background:#16A34A}.dw th.k2{background:#EA580C}.dw th.k3{background:#7C3AED}
-.dw th.s0{background:#DBEAFE;color:#1D4ED8!important}.dw th.s1{background:#DCFCE7;color:#15803D!important}
-.dw th.s2{background:#FFEDD5;color:#C2410C!important}.dw th.s3{background:#EDE9FE;color:#6D28D9!important}
-.dw td{border-bottom:1px solid #F6E6CC!important}
-.dw td.y{font-weight:800;font-size:15px;color:#7B2038}
-.dw .c0{background:#F5F9FF}.dw .c1{background:#F4FDF6}.dw .c2{background:#FFF8F0}.dw .c3{background:#F9F7FF}
-.dw u,.dw s{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;text-decoration:none;vertical-align:middle}
-.dw u{background:linear-gradient(135deg,#34D399,#15803D);color:#fff;font-weight:800;font-size:13px;box-shadow:0 3px 7px rgba(21,128,61,.35)}
-.dw s{border:2px dashed #E5A9A0;box-sizing:border-box}
-.dw em{font-style:normal;font-weight:800;font-size:12px;border-radius:20px;padding:3px 5px;background:#FEF3C7;color:#92400E}
-.dw em.full{background:#15803D;color:#fff}.dw em.zero{background:#FEE2E2;color:#B91C1C}
-.dw small{display:block;font-size:10px;font-weight:800;color:#15803D;margin-top:2px;min-height:12px}
-.dw td.st small{color:#3B1C32;font-size:9px;overflow-wrap:anywhere;padding:0 2px}
-.dw-key{display:flex;justify-content:center;gap:22px;padding:10px;font-weight:700;color:#3B1C32;font-size:14px}
+.dv{margin:14px 0 8px;color:#243447}
+.dv-h{text-align:center;margin-bottom:10px}.dv-h b{display:block;font-size:22px;color:#243447}
+.dv-key{display:flex;justify-content:center;gap:16px;font-size:13px;font-weight:700;margin-top:4px}
+.dv-key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px}
+.dv-key .g:before{background:#22A06B}.dv-key .a:before{background:#F5B82E}.dv-key .n:before{background:#C9D1DC}
+.dv-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.dv-card{background:#fff;border-radius:22px;padding:12px;box-shadow:0 6px 20px rgba(36,52,71,.10)}
+.dv-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.dv-ring{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none}
+.dv-ring span{width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.dv-year{font-size:26px;font-weight:800;line-height:1.1}.dv-say{font-size:13px;font-weight:700;color:#66758A}
+.dv-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dv-tile{border-radius:14px;padding:7px 2px;text-align:center;line-height:1.25}
+.dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:11px}
+.dv-tile small{display:block;font-size:10px;font-weight:700}
+.dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF0C9;color:#8A5A00}.dv-tile.n{background:#EEF1F5;color:#8591A3}
+.dv-st{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.dv-st span{background:#EAF1FF;color:#1F4D8F;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
 </style>"""
-    total, got = len(table) * len(names), int(table["Done"].sum())
-    percent = got * 100 // total
-    html = css + (f'<div class="dw"><div class="dw-top"><b>📊 हमारे Data की स्थिति</b>'
-                  f'<div class="dw-bar"><i style="width:{percent}%"></i></div>'
-                  f'<span>{table["Session"].iloc[0]} से {table["Session"].iloc[-1]} तक · <strong>{percent}%</strong> data तैयार</span></div>'
-                  '<table><colgroup><col style="width:11%">' + '<col style="width:7.6%">' * len(names)
-                  + '<col style="width:9%"><col style="width:19.2%"></colgroup><tr><th class="yh" rowspan="2">साल</th>')
-    html += "".join(f'<th class="k{k}" colspan="2">{title}</th>' for k, title in
-                    enumerate(("📝<br>प्रवेश", "🎓<br>Enroll", "🆔<br>Unique ID", "🔢<br>Roll No.")))
-    html += '<th class="yh" rowspan="2">कुल</th><th class="yh" rowspan="2">Status</th></tr><tr>'
-    html += "".join(f'<th class="s{k}">UG</th><th class="s{k}">PG</th>' for k in range(4)) + "</tr>"
-    for item, (_, row) in zip(status, table.iterrows()):
-        html += f'<tr><td class="y">{row["Session"]}</td>'
-        html += "".join(f'<td class="c{i // 2}">{"<u>✔</u>" if row[c] else "<s></s>"}<small>{item[c][0] or ""}</small></td>'
-                        for i, c in enumerate(names))  # ✔ के नीचे कितने students का data है
-        look = "full" if row["Done"] == len(names) else ("zero" if not row["Done"] else "")
-        lines = "".join(f"<small>{html_lib.escape(part)}</small>" for part in row["Status"].split(", ") if part)
-        html += f'<td><em class="{look}">{row["Done"]}/{len(names)}</em></td><td class="st">{lines or "—"}</td></tr>'
-    return html + '</table><div class="dw-key"><span><u>✔</u> आ गया</span><span><s></s> बाकी</span></div></div>'
+    kinds = (("Admission", "📝", "प्रवेश"), ("Enrollment", "🎓", "Enroll"), ("Unique ID", "🆔", "Unique ID"),
+             ("Roll No.", "🔢", "Roll No."))
+    html = (css + '<div class="dv"><div class="dv-h"><b>📊 साल वार Data</b><div class="dv-key">'
+            '<span class="g">पूरा आ गया</span><span class="a">आधा</span><span class="n">बाकी</span></div></div><div class="dv-list">')
+    for item, (_, row) in reversed(list(zip(status, table.iterrows()))):  # नया साल सबसे ऊपर
+        tiles, ready, left = "", 0, []
+        for kind, icon, title in kinds:
+            columns = [f"UG {kind} Data", f"PG {kind} Data"]
+            have = sum(bool(row[c]) for c in columns)
+            look = ("n", "a", "g")[have]
+            ready += have
+            if have < 2:
+                left.append(title)
+            lines = "".join(f"<small>{c[:2]} {item[c][0] or ('✔' if row[c] else '—')}</small>" for c in columns)
+            tiles += f'<div class="dv-tile {look}"><i>{icon}</i><b>{title}</b>{lines}</div>'
+        percent = ready * 100 // len(names)
+        colour = "#22A06B" if percent == 100 else "#F5B82E"
+        say = "🎉 सारा data आ गया" if not left else "बाकी: " + ", ".join(left)
+        states = "".join(f"<span>{html_lib.escape(part)}</span>" for part in row["Status"].split(", ") if part)
+        html += (f'<div class="dv-card"><div class="dv-top"><div class="dv-ring" style="background:conic-gradient({colour} {percent}%,#E6EAF0 0)">'
+                 f'<span>{percent}%</span></div><div><div class="dv-year">{row["Session"]}</div><div class="dv-say">{say}</div></div></div>'
+                 f'<div class="dv-tiles">{tiles}</div><div class="dv-st">{states}</div></div>')
+    return html + "</div></div>"
+
+
+def show_dashboard(table, names, status, key):
+    """सजे हुए गोल button से साल चुनें, फिर उसी साल का card।"""
+    box = ".st-key-" + key
+    st.markdown(f"""<style>
+{box}{{background:linear-gradient(135deg,#243447,#3B5B85);border-radius:22px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(36,52,71,.22)}}
+.stApp {box} [data-testid="stWidgetLabel"] p{{color:#fff!important;font-size:17px;font-weight:800}}
+.stApp {box} [role="radiogroup"]{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}}
+.stApp {box} label[data-baseweb="radio"]{{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
+.stApp {box} label[data-baseweb="radio"]>div:first-child{{display:none}}
+.stApp {box} label[data-baseweb="radio"] p{{color:#fff!important;font-weight:800;font-size:16px}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#FFD166;border-color:#FFD166;box-shadow:0 4px 14px rgba(255,209,102,.55);transform:scale(1.06)}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#243447!important}}
+</style>""", unsafe_allow_html=True)
+    years = table["Session"].tolist()[::-1]  # नया साल पहले
+    with st.container(key=key):
+        chosen = st.radio("📅 साल चुनें", years + ["सभी साल"], horizontal=True, key=key + "_pick")
+    keep = [chosen in ("सभी साल", item["Session"]) for item in status]
+    st.markdown(dashboard_html(table[keep], names, [item for item, k in zip(status, keep) if k]), unsafe_allow_html=True)
 
 
 def dashboard_table():
@@ -3471,7 +3491,7 @@ def data_dashboard():
                     read_json("portal_settings.json").get("show_dashboard", True))
     if public != read_json("portal_settings.json").get("show_dashboard", True):
         write_json("portal_settings.json", show_dashboard=public)
-    st.markdown(dashboard_html(table, names, status), unsafe_allow_html=True)
+    show_dashboard(table, names, status, "set_year")
     edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
     with edit:
         new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
@@ -3864,7 +3884,7 @@ if "user" not in ss:
         if read_json("portal_settings.json").get("show_dashboard", True):
             status, table, names = dashboard_table()
             if table is not None:
-                st.markdown(dashboard_html(table, names, status), unsafe_allow_html=True)
+                show_dashboard(table, names, status, "login_year")
     st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
