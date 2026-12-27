@@ -3367,6 +3367,15 @@ def subject_names(df):
     """हर row के लिए 'Degree (Branch)'।"""
     degree = df["Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.strip()
     branch = df["Branch"].str.strip()
+    # Branch खाली हो तो Subject column से विषय लें ('B.A. (HISTORY)' में से HISTORY)
+    subject = df["Subject"].str.strip()
+    parts = []
+    for d, s in zip(degree, subject):
+        inside = re.match(r"^([^(]*)\((.*)\)\s*$", s)
+        if inside and re.sub(r"[\W_]", "", inside[1]).lower() == re.sub(r"[\W_]", "", d).lower():
+            s = inside[2].strip()
+        parts.append("" if not d or re.sub(r"[\W_]", "", s).lower() == re.sub(r"[\W_]", "", d).lower() else s)
+    branch = branch.where(branch != "", pd.Series(parts, index=df.index, dtype=str))
     both = degree + " (" + branch + ")"
     return both.where((degree != "") & (branch != ""), degree.where(degree != "", branch))
 
