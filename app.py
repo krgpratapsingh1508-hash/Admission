@@ -3461,6 +3461,68 @@ def show_dashboard(table, names, status, key):
     st.markdown(dashboard_html(table[keep], names, [item for item, k in zip(status, keep) if k]), unsafe_allow_html=True)
 
 
+def strength_table(df, academic):
+    """उस Academic Year में हर विषय के कितने students किस Year में हैं (Admission Year से गिनकर)।"""
+    admitted = pd.to_numeric(admission_year_of(df), errors="coerce")
+    duration = pd.to_numeric(df["Duration"], errors="coerce")
+    number = academic - admitted + 1
+    live = (number >= 1) & (number <= duration) & (df["Status"].fillna("").str.strip().str.upper() != "EX-STUDENT")
+    part = df[live]
+    data = pd.DataFrame({"विषय": subject_names(part).replace("", "(विषय खाली)"),
+                         "Duration": duration[live].astype(int), "Year": number[live].astype(int)})
+    if data.empty:
+        return pd.DataFrame(columns=["विषय", "Duration", "कुल"])
+    table = data.groupby(["विषय", "Duration", "Year"]).size().unstack(fill_value=0)
+    table = table.reindex(columns=range(1, int(data["Duration"].max()) + 1), fill_value=0)
+    table.columns = [{1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th") + " Year" for n in table.columns]
+    table["कुल"] = table.sum(axis=1)
+    return table.reset_index()
+
+
+def show_strength(key):
+    """Academic Year और Duration चुनकर विषय वार students की संख्या।"""
+    import html as html_lib
+    df = load()
+    years = sorted({int(y) for y in admission_year_of(df) if y}, reverse=True)
+    if not years:
+        return
+    st.markdown("""<style>
+.sr-h{background:linear-gradient(135deg,#0F766E,#22A06B);border-radius:18px;padding:12px;text-align:center;margin:18px 0 8px}
+.stApp .sr-h b{color:#fff;font-size:20px}
+.sr{max-height:520px;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 6px 20px rgba(36,52,71,.12)}
+.sr table{width:100%;border-collapse:collapse;margin:0}
+.sr th,.sr td{border:0!important;border-bottom:1px solid #E6EAF0!important;padding:8px 5px!important;text-align:center!important;color:#243447;font-size:14px}
+.sr th{position:sticky;top:0;background:#243447;color:#fff!important;font-size:12px}
+.sr td.s{text-align:left!important;font-weight:700;padding-left:10px!important;font-size:13px}
+.sr td.z{color:#C9D1DC}.sr td.t{font-weight:800;background:#DDF5E9}
+.sr tr.all td{background:#FFF0C9;font-weight:800}
+</style><div class="sr-h"><b>👩‍🎓 विषय वार students</b></div>""", unsafe_allow_html=True)
+    a, b = st.columns(2)
+    academic = a.selectbox("📅 Academic Year", years, key=key + "_year")
+    table = strength_table(df, academic)
+    length = b.selectbox("⏳ Duration (साल)", ["सभी"] + sorted(set(table["Duration"])), key=key + "_dur")
+    pattern = search_pattern(st.text_input("🔎 विषय खोजें", key=key + "_find", placeholder="जैसे B.A., HISTORY"))
+    if length != "सभी":
+        table = table[table["Duration"] == length]
+    if pattern:
+        table = table[table["विषय"].str.contains(pattern, case=False)]
+    if table.empty:
+        return st.info("इस चुनाव में कोई student नहीं है।")
+    heads = [c for c in table.columns if c.endswith(" Year")][:int(table["Duration"].max())]  # 1st से Duration तक
+    total = int(table["कुल"].sum())
+    st.caption(f"{academic} में {len(table)} विषय, कुल {total} students पढ़ रहे हैं।")
+    html = ('<div class="sr"><table><tr><th>विषय</th><th>Duration</th>' + "".join(f"<th>{c}</th>" for c in heads)
+            + "<th>कुल</th></tr>")
+    for _, row in table.iterrows():
+        html += f'<tr><td class="s">{html_lib.escape(str(row["विषय"]))}</td><td>{row["Duration"]}</td>'
+        html += "".join(f'<td class="{"" if row[c] else "z"}">{row[c]}</td>' for c in heads)
+        html += f'<td class="t">{row["कुल"]}</td></tr>'
+    html += '<tr class="all"><td class="s">कुल</td><td></td>' + "".join(f"<td>{int(table[c].sum())}</td>" for c in heads)
+    st.markdown(html + f"<td>{total}</td></tr></table></div>", unsafe_allow_html=True)
+    st.download_button("📥 Excel", excel(table[["विषय", "Duration"] + heads + ["कुल"]]), f"students_{academic}.xlsx",
+                       key=key + "_excel")
+
+
 def dashboard_table():
     """(हर साल की स्थिति, ✔ वाली table, column के नाम)। Master में साल न हो तो (None, None, None)।"""
     status = data_status(load())
@@ -3492,6 +3554,7 @@ def data_dashboard():
     if public != read_json("portal_settings.json").get("show_dashboard", True):
         write_json("portal_settings.json", show_dashboard=public)
     show_dashboard(table, names, status, "set_year")
+    show_strength("set_str")
     edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
     with edit:
         new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
@@ -3885,6 +3948,7 @@ if "user" not in ss:
             status, table, names = dashboard_table()
             if table is not None:
                 show_dashboard(table, names, status, "login_year")
+                show_strength("login_str")
     st.markdown("<div class='meadow'><span>🌱 शिक्षा की नई सुबह</span></div>", unsafe_allow_html=True)
     st.stop()
 
