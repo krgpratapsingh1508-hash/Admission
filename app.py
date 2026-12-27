@@ -26,7 +26,7 @@ MASTER, PENDING = "shared_student_database.csv", "merge_stage_database.csv"
 COLS = ["Academic Year", "Admission Year", "Admission Session", "Admission Application Number", "Student Abc Id", "Student Name", "Father Name",
         "Mother Name", "Date of Birth", "Gender", "Category", "Mobile Number", "Email ID", "Address", "Eligibility",
         "Subject Code", "Subject", "Degree", "Branch", "Minor Subjects", "MDC Subjects", "Vocational Subjects",
-        "PW/Ap/CE Subjects", "Duration", "Current Year", "Admission Fee", "Scholarship Name", "Admission Date", "Payment Fee", "Status",
+        "PW/Ap/CE Subjects", "Duration", "Current Year", "Admission Fee", "Scholarship Name", "Admission Date", "Status",
         "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", "CCE Marks Obtained",
         "CCE Attendance Status", "Marks Obtained", "Result Status", "Promotion Status", "Uploaded File Name", "File Type",
         "Payment Date"]  # Payment Date: Scholarship के filter के लिए, आखिर में
@@ -290,6 +290,7 @@ def load(path=MASTER):
     df = df.drop(columns=[c for c in df.columns
                           if str(c).startswith("Unnamed") and (df[c].str.strip() == "").all()])
     df = plain_dates(merge_repeated(df))
+    df = df.drop(columns=[c for c in df.columns if str(c).strip().lower() == "payment fee"])  # यह column हटा दिया
     wanted = COLS + read_json("portal_settings.json").get("custom_columns", [])
     for c in wanted:
         if c not in df.columns:
