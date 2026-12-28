@@ -211,16 +211,22 @@ def admission_year_of(df):
 
 
 def auto_status(df):
-    """Status अपने आप: दाखिल student = Regular Student। उसी Admission Year और विषय की Roll list आ चुकी हो
-    और किसी का Roll No. न हो तो Dropout; बाद में Roll आ जाए तो फिर Regular Student।
-    EX-STUDENT, Pending या हाथ से लिखा कोई और Status नहीं बदलता।"""
+    """Status अपने आप: दाखिल student = Regular Student। उसी Admission Year और Subject (Subject column) में
+    Roll No. और Enrollment No. दोनों चढ़ चुके हों, पर किसी student के दोनों खाली हों तो Dropout।
+    बाद में Roll या Enrollment आ जाए तो फिर Regular Student। बाकी हाथ से लिखे Status नहीं बदलते।"""
     now = df["Status"].fillna("").str.strip().str.upper()
-    has_roll = df.get("Roll No.", pd.Series("", index=df.index)).fillna("").str.strip() != ""
-    group = [admission_year_of(df), subject_names(df)]
-    listed = has_roll.groupby(group).transform("any")  # इस साल-विषय की Roll list आ चुकी है
+    empty = pd.Series("", index=df.index)
+    has_roll = df.get("Roll No.", empty).fillna("").str.strip() != ""
+    has_enroll = df.get("Enrollment No.", empty).fillna("").str.strip() != ""
+    degree = df["Degree"].str.strip().str.upper()
+    # 'B.A. (HISTORY)' और 'HISTORY' एक ही Subject गिने जाएँ
+    subject = df["Subject"].str.strip().str.upper().str.replace(r"^[^(]*\((.*)\)$", r"\1", regex=True).str.strip()
+    group = [admission_year_of(df), degree, subject]  # Degree से B.A. और M.A. का एक जैसा Subject अलग रहता है
+    listed = has_roll.groupby(group).transform("any") & has_enroll.groupby(group).transform("any")
+    either = has_roll | has_enroll
     regular = now.isin(["", "ADMITTED", "REGULAR STUDENT"])
-    df.loc[regular | (has_roll & (now == "DROPOUT")), "Status"] = "Regular Student"
-    df.loc[regular & listed & ~has_roll, "Status"] = "Dropout"
+    df.loc[regular | (either & (now == "DROPOUT")), "Status"] = "Regular Student"
+    df.loc[regular & listed & ~either, "Status"] = "Dropout"
     return df
 
 
