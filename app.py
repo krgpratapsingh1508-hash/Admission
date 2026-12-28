@@ -351,7 +351,10 @@ th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
 thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2}
 thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
 input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
-thead tr.f select{display:block;margin-top:4px}
+.find{position:relative}.find input{padding-right:34px}
+.find select{position:absolute;right:1px;top:1px;bottom:1px;width:32px;min-width:0;border:0;padding:0;background:transparent;color:transparent;-webkit-appearance:none;appearance:none}
+.find option{color:#222}.find:after{content:"▼";position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:11px;color:#8a5a00;pointer-events:none}
+.find input.on{background:#FFE8A3;border-color:#E0A100}
 tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 img{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
@@ -383,8 +386,10 @@ const inputs = data.columns.map((name, i) => {
   box.oninput = () => { page = 0; filter(); };
   const th = document.querySelector(".f").appendChild(make("th")), menu = make("select");
   [["", "▼ सभी"], ["blank", "⬜ खाली cell"], ["full", "✅ भरे cell"]].forEach(([v, t]) => menu.appendChild(make("option", t)).value = v);
-  menu.onchange = box.oninput;
-  th.append(box, menu);
+  menu.onchange = () => { box.placeholder = menu.value ? menu.options[menu.selectedIndex].text : "🔎 खोजें..."; box.classList.toggle("on", !!menu.value); box.oninput(); };
+  const find = th.appendChild(make("div"));
+    find.className = "find";
+    find.append(box, menu);
   box.menu = menu;
   return box;
 });
@@ -461,7 +466,10 @@ th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
 thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2;cursor:pointer}
 thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
 input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
-thead tr.f select{display:block;margin-top:4px}
+.find{position:relative}.find input{padding-right:34px}
+.find select{position:absolute;right:1px;top:1px;bottom:1px;width:32px;min-width:0;border:0;padding:0;background:transparent;color:transparent;-webkit-appearance:none;appearance:none}
+.find option{color:#222}.find:after{content:"▼";position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:11px;color:#8a5a00;pointer-events:none}
+.find input.on{background:#FFE8A3;border-color:#E0A100}
 tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 td.edit{padding:3px 5px}td.edit input,td.edit select{border-color:#E0A100;background:#FFFBEA}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
@@ -491,8 +499,10 @@ function head() {
     box.oninput = () => { page = 0; filter(); clearTimeout(timer); timer = setTimeout(send, 700); };
     const cellHead = document.querySelector(".f").appendChild(make("th")), menu = make("select");
     [["", "▼ सभी"], ["blank", "⬜ खाली cell"], ["full", "✅ भरे cell"]].forEach(([v, t]) => menu.appendChild(make("option", t)).value = v);
-    menu.onchange = () => { page = 0; filter(); send(); };
-    cellHead.append(box, menu);
+    menu.onchange = () => { box.placeholder = menu.value ? menu.options[menu.selectedIndex].text : "🔎 खोजें..."; box.classList.toggle("on", !!menu.value); page = 0; filter(); send(); };
+    const find = cellHead.appendChild(make("div"));
+    find.className = "find";
+    find.append(box, menu);
     box.menu = menu;
     inputs.push(box);
   });
