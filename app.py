@@ -212,7 +212,7 @@ def admission_year_of(df):
 
 def auto_status(df):
     """Status अपने आप: दाखिल student = Regular Student। उसी Admission Year और Subject (Subject column) में
-    Roll No. और Enrollment No. दोनों चढ़ चुके हों, पर किसी student के दोनों खाली हों तो Dropout।
+    किसी का Roll No. या Enrollment No. चढ़ चुका हो, पर किसी student के दोनों खाली हों तो Dropout।
     बाद में Roll या Enrollment आ जाए तो फिर Regular Student। बाकी हाथ से लिखे Status नहीं बदलते।"""
     now = df["Status"].fillna("").str.strip().str.upper()
     empty = pd.Series("", index=df.index)
@@ -222,8 +222,8 @@ def auto_status(df):
     # 'B.A. (HISTORY)' और 'HISTORY' एक ही Subject गिने जाएँ
     subject = df["Subject"].str.strip().str.upper().str.replace(r"^[^(]*\((.*)\)$", r"\1", regex=True).str.strip()
     group = [admission_year_of(df), degree, subject]  # Degree से B.A. और M.A. का एक जैसा Subject अलग रहता है
-    listed = has_roll.groupby(group).transform("any") & has_enroll.groupby(group).transform("any")
     either = has_roll | has_enroll
+    listed = either.groupby(group).transform("any")  # Roll या Enrollment, कोई एक list आ चुकी हो
     regular = now.isin(["", "ADMITTED", "REGULAR STUDENT"])
     df.loc[regular | (either & (now == "DROPOUT")), "Status"] = "Regular Student"
     df.loc[regular & listed & ~either, "Status"] = "Dropout"
