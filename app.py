@@ -528,7 +528,11 @@ function filter() {
 }
 function cell(n, i) {
   const name = args.columns[i], td = make("td");
-  if (args.locked.includes(name)) { td.textContent = rows[n][i]; return td; }
+  if (args.locked.includes(name)) {
+    if (name.includes("Photo") && rows[n][i]) td.appendChild(Object.assign(make("img"), {src: args.images[+rows[n][i]]})).style.cssText = "width:34px;height:34px;object-fit:cover;border-radius:50%";
+    else td.textContent = rows[n][i];
+    return td;
+  }
   td.className = "edit";
   const options = args.choices[name];
   const field = make(options ? "select" : "input");
@@ -586,7 +590,19 @@ def grid_edit(view, key, locked, choices=None, labels=None):
     component = components.declare_component("portal_edit_grid", path=folder)
     data = view.fillna("").astype(str)
     rows = data.values.tolist()
-    value = component(columns=list(data.columns), rows=rows, locked=locked, choices=choices or {}, labels=labels or {},
+    images = []  # एक ही तस्वीर बार-बार न भेजें
+    for i, name in enumerate(data.columns):
+        if "Photo" in str(name):
+            seen = {}
+            for row in rows:
+                if row[i].startswith("data:image"):
+                    if row[i] not in seen:
+                        seen[row[i]] = str(len(images))
+                        images.append(row[i])
+                    row[i] = seen[row[i]]
+                else:
+                    row[i] = ""
+    value = component(images=images, columns=list(data.columns), rows=rows, locked=locked, choices=choices or {}, labels=labels or {},
                       height=min(460, 100 + 42 * max(len(rows), 1)),
                       key=f"{key}{hash((tuple(data.index), str(rows)))}", default=None) or {}
     for n, cells in value.get("edits", {}).items():
@@ -3188,7 +3204,7 @@ def page_master():
     lock = switch("lock", "🔒 Data Lock है, खोलने के लिए दबाएँ", "🔓 Data खुला है, Lock करने के लिए दबाएँ", False)
     pending = ss.setdefault("trash", set())  # Save होने तक सिर्फ़ छुपी हुई rows
     view = df.drop(index=[i for i in pending if i in df.index])
-    st.download_button(f"📥 यही List Excel में ({len(view)})", excel(view), "filtered.xlsx")
+    excel_spot = st.empty()  # filter के बाद वाली list नीचे भरी जाएगी
     grid = view.copy()
     grid.insert(0, "S.No.", range(1, len(grid) + 1))
     grid.insert(1, "📷 Photo", photos(df.loc[view.index, "Admission Application Number"]))
@@ -3204,7 +3220,9 @@ def page_master():
         st.caption(f"🔎 {len(grid)} रिकॉर्ड दिख रहे हैं। खोज बदलने से पहले अपने बदलाव Save कर लें।")
     version = f"{hash((tuple(grid.index), tuple(view.columns)))}{len(pending)}"  # खोज बदले तो table नई
     if mode == "view":
-        show_list(grid, column_config=pictures, hide_index=True, use_container_width=True, height=460)
+        # table का search / ▼ filter / क्रम: Print और Excel में भी वही list जाए
+        shown = grid_edit(grid, "masterview", list(grid.columns))[1]
+        edited = view.loc[shown.index]
     elif mode == "delete":
         st.caption("🔴 जिस रो को डिलीट करना है, उसे नीचे टेबल में क्लिक करके सिलेक्ट करें (रो लाल हो जाएगी), फिर Delete बटन दबाएं।")
         with st.container(key="seltable"):
@@ -3218,6 +3236,8 @@ def page_master():
         new = st.data_editor(grid, column_config=pictures, disabled=["S.No.", "📷 Photo"], hide_index=True,
                              use_container_width=True, height=460, key="grid" + version)
         edited = new.drop(columns=["S.No.", "📷 Photo"])
+    listed = view.loc[grid.index] if mode == "delete" else edited
+    excel_spot.download_button(f"📥 यही List Excel में ({len(listed)})", excel(listed), "filtered.xlsx")
     if not lock:
         b, c = st.columns(2)
         if b.button(f"↩️ Undo Pending Deletes ({len(pending)})", disabled=not pending, use_container_width=True):
@@ -3238,7 +3258,7 @@ def page_master():
         pending.clear()
         done("पिछला data वापस आ गया।")
 
-    list_tools(edited)
+    list_tools(listed)
 
     with st.expander("➕ Column जोड़ें, हटाएँ या आगे-पीछे करें"):
         name = st.text_input("नए column का नाम").strip()
