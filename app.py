@@ -350,7 +350,8 @@ table{border-collapse:collapse;min-width:100%;white-space:nowrap}
 th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
 thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2}
 thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
-input{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+thead tr.f select{display:block;margin-top:4px}
 tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 img{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
@@ -380,7 +381,11 @@ const inputs = data.columns.map((name, i) => {
   const box = make("input"); box.placeholder = "🔎 खोजें...";
   if (name.includes("Photo")) box.style.visibility = "hidden";
   box.oninput = () => { page = 0; filter(); };
-  document.querySelector(".f").appendChild(make("th")).appendChild(box);
+  const th = document.querySelector(".f").appendChild(make("th")), menu = make("select");
+  [["", "▼ सभी"], ["blank", "⬜ खाली cell"], ["full", "✅ भरे cell"]].forEach(([v, t]) => menu.appendChild(make("option", t)).value = v);
+  menu.onchange = box.oninput;
+  th.append(box, menu);
+  box.menu = menu;
   return box;
 });
 function words(text) {  // "ram, sita" → इनमें से कोई भी; सिर्फ़ number हों तो space से भी अलग
@@ -390,6 +395,9 @@ function words(text) {  // "ram, sita" → इनमें से कोई भ�
 function filter() {
   const terms = inputs.map((box, i) => [i, words(box.value)]).filter(t => t[1].length);
   found = data.rows.filter(row => terms.every(([i, list]) => list.some(q => String(row[i]).toLowerCase().includes(q))));
+  inputs.forEach((box, i) => {
+    if (box.menu.value) found = found.filter(row => (String(row[i]).trim() === "") === (box.menu.value === "blank"));
+  });
   if (order.way) found = [...found].sort((a, b) => order.way * compare(String(a[order.column]), String(b[order.column])));
   draw();
 }
@@ -453,6 +461,7 @@ th,td{border:1px solid #FFE9C7;padding:6px 12px;text-align:left}
 thead tr.h{background:linear-gradient(90deg,#FFD166,#FF9F55)}thead tr.h th{position:sticky;top:0;background:linear-gradient(180deg,#FFD166,#FFB757);color:#5A1F06;font-weight:600;height:24px;z-index:2;cursor:pointer}
 thead tr.f th{position:sticky;top:37px;background:#FFF3DC;padding:5px;z-index:2}
 input,select{width:100%;min-width:90px;box-sizing:border-box;border:1px solid #FFD38A;border-radius:7px;padding:6px 8px;font:inherit;background:#fff;color:#222}
+thead tr.f select{display:block;margin-top:4px}
 tbody tr:nth-child(odd){background:#fff}tbody tr:nth-child(even){background:#FFF9EC}tbody tr:hover{background:#EEF7DF}
 td.edit{padding:3px 5px}td.edit input,td.edit select{border-color:#E0A100;background:#FFFBEA}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 2px}
@@ -480,7 +489,11 @@ function head() {
     };
     const box = make("input"); box.placeholder = "🔎 खोजें...";
     box.oninput = () => { page = 0; filter(); clearTimeout(timer); timer = setTimeout(send, 700); };
-    document.querySelector(".f").appendChild(make("th")).appendChild(box);
+    const cellHead = document.querySelector(".f").appendChild(make("th")), menu = make("select");
+    [["", "▼ सभी"], ["blank", "⬜ खाली cell"], ["full", "✅ भरे cell"]].forEach(([v, t]) => menu.appendChild(make("option", t)).value = v);
+    menu.onchange = () => { page = 0; filter(); send(); };
+    cellHead.append(box, menu);
+    box.menu = menu;
     inputs.push(box);
   });
 }
@@ -491,6 +504,9 @@ function words(text) {  // "ram, sita" → इनमें से कोई भ�
 function filter() {
   const terms = inputs.map((box, i) => [i, words(box.value)]).filter(t => t[1].length);
   found = rows.map((r, n) => n).filter(n => terms.every(([i, list]) => list.some(q => rows[n][i].toLowerCase().includes(q))));
+  inputs.forEach((box, i) => {
+    if (box.menu.value) found = found.filter(n => (String(rows[n][i]).trim() === "") === (box.menu.value === "blank"));
+  });
   if (order.way) found.sort((a, b) => order.way * compare(rows[a][order.column], rows[b][order.column]));
   draw();
 }
