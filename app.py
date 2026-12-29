@@ -626,13 +626,19 @@ def filter_bar(df, key):
     a, b, c, d = st.columns([2, 3, 2, 2])
     every = "सभी column"
     where = a.selectbox("🔎 किसमें खोजें", [every] + list(df.columns), key=key + "_where")
-    text = b.text_input("खोजें", key=key + "_text", placeholder="एक या कई: ram, sita, laxman").strip()
+    text = b.text_input("खोजें", key=key + "_text", placeholder="ram, sita या blank (खाली)").strip()
     by = c.selectbox("↕️ Sort column", ["-- नहीं --"] + list(df.columns), key=key + "_by")
     down = d.selectbox("क्रम", ["▲ Ascending", "▼ Descending"], key=key + "_way").startswith("▼")
-    pattern = search_pattern(text)
-    if pattern:
+    words = [w.strip() for w in re.split(r"[,;\n\t]+", text) if w.strip()]
+    blank = any(w.lower() in ("blank", "खाली", "ब्लैंक") for w in words)  # खाली cell खोजें
+    pattern = search_pattern(",".join(w for w in words if w.lower() not in ("blank", "खाली", "ब्लैंक")))
+    if pattern or blank:
         cells = df[list(df.columns) if where == every else [where]].fillna("").astype(str)
-        df = df[cells.apply(lambda col: col.str.contains(pattern, case=False, regex=True)).any(axis=1)]
+        hit = cells.apply(lambda col: col.str.contains(pattern, case=False, regex=True) if pattern
+                          else pd.Series(False, index=col.index))
+        if blank:
+            hit |= cells.apply(lambda col: col.str.strip() == "")
+        df = df[hit.any(axis=1)]
     if len(df.columns) <= 8:  # छोटी table: हर column का अलग filter, एक ही line में
         st.markdown(f"""<style>.st-key-{key}_cf [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap;overflow-x:auto}}
 .st-key-{key}_cf [data-testid="stColumn"]{{min-width:150px!important;flex:1 0 150px!important}}</style>""",
