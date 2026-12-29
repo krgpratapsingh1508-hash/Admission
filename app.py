@@ -1114,16 +1114,16 @@ def admission_format():
 
 
 def excel_upload():
-    st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Admission Year चुनें (Session अपने आप आएगा), फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
+    st.caption("यहाँ सिर्फ़ Admission File upload होती है। पहले Admission Year type करें (Session अपने आप आएगा), फिर फ़ाइल डालें। Upload के बाद नीचे देखकर Approve या Delete करें।")
     st.download_button("📄 Excel Format डाउनलोड करें", admission_format(), "admission_format.xlsx", use_container_width=True)
     st.caption("'Data' sheet में पहली लाइन (heading) न बदलें, उसके नीचे data भरें। नारंगी column ज़रूरी हैं। उदाहरण दूसरी sheet में है।")
     ps = read_json("portal_settings.json")
     b, c = st.columns(2)
-    year = b.selectbox("📆 Admission Year", ["-- चुनें --"] + ps.get("admission_years", ["2026"]))
-    session = session_for(year)
+    year = b.text_input("📆 Admission Year (type करें)", max_chars=4, placeholder="जैसे 2026", key="adm_year_typed").strip()
+    session = session_for(year) if re.fullmatch(r"20[0-9]{2}", year) else ""
     c.text_input("⏳ Session (अपने आप)", session, disabled=True)
     if not session:
-        st.info("Admission Year चुनने पर Upload खुलेगा।")
+        st.info("Admission Year के 4 अंक type करके Enter दबाएँ (जैसे 2026), तब Upload खुलेगा।")
         return pending_list()
     files = st.file_uploader("1 से 5 फ़ाइलें चुनें (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"],
                              accept_multiple_files=True, key=f"admfiles{ss.get('adm_upload_no', 0)}")
@@ -1150,6 +1150,9 @@ def excel_upload():
             stage = stage[~same]
         new = pd.concat(frames, ignore_index=True)
         save(pd.concat([stage, new], ignore_index=True).fillna(""), PENDING)
+        years = ps.get("admission_years", ["2026"])
+        if year not in years:  # नया साल बाकी जगह की list में भी जुड़े
+            write_json("portal_settings.json", admission_years=years + [year])
         ss.adm_upload_no = ss.get("adm_upload_no", 0) + 1  # uploader खाली करें
         done(f"{len(files)} फ़ाइल के {len(new)} रिकॉर्ड Upload हुए। अब नीचे Approve या Delete करें।")
     pending_list()
