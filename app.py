@@ -752,9 +752,9 @@ def page_new():
         r["Branch"] = b.text_input("Branch")
         a, b = pair()
         r["Minor Subjects"] = a.text_input("Minor Subjects")
-        r["Vocational Subjects"] = b.text_input("Vocational Subjects")
+        r["MDC Subjects"] = b.text_input("MDC Subjects")
         a, b = pair()
-        r["MDC Subjects"] = a.text_input("MDC Subjects")
+        r["Vocational Subjects"] = a.text_input("Vocational Subjects")
         r["PW/Ap/CE Subjects"] = b.text_input("PW/Ap/CE Subjects")
         a, b = pair()
         r["Admission Fee"] = a.text_input("Admission Fee")
@@ -1066,8 +1066,8 @@ ADMISSION_FORMAT = [
     ("Degree", True, "जैसे B.A., B.Sc., M.A. (UG/PG panel इसी से तय होता है)", "B.A."),
     ("Branch", False, "Major / Branch", "History"),
     ("Minor Subjects", False, "Minor विषय", "Political Science"),
-    ("Vocational Subjects", False, "Vocational विषय", "Computer Application"),
     ("MDC Subjects", False, "MDC विषय", "Economics"),
+    ("Vocational Subjects", False, "Vocational विषय", "Computer Application"),
     ("PW/Ap/CE Subjects", False, "Project / Apprenticeship / CE", "Community Engagement"),
     ("Admission Fee", False, "Fee की राशि", "5000"),
     ("Scholarship Name", False, "Scholarship का नाम", "Post Matric Scholarship"),
