@@ -3342,14 +3342,20 @@ def page_subject():
                     "🔓 इस बटन को दबाने पर: Degree कॉलम के <code>(...)</code> ब्रैकेट में नंबर लिखा है तो वह उसी रो के Duration कॉलम में "
                     "सेट होगा और Degree से ब्रैकेट हट जाएगा। फिर Subject कॉलम में <code>Degree (Branch)</code> लिखा जाएगा। उदाहरण: "
                     "Degree = <code>M.Sc.</code>, Branch = <code>Home Science</code> → Subject = <code>M.Sc. (Home Science)</code>")
-        if st.button("🚀 Process Degree/Branch → Subject & Duration (All Rows)", type="primary", disabled=df.empty, use_container_width=True):
-            number = df["Degree"].str.extract(r"\([^)\d]*(\d+(?:\.\d+)?)[^)]*\)")[0]
-            df.loc[number.notna(), "Duration"] = number.dropna()
-            df["Degree"] = df["Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.replace(r"\s{2,}", " ", regex=True).str.strip()
-            subject = subject_names(df)
-            df.loc[subject != "", "Subject"] = subject[subject != ""]
+        all_years = admission_year_of(df)
+        picked = st.selectbox("📆 किस Admission Year में process करें", ["-- चुनें --"] + sorted(set(all_years) - {""}, reverse=True),
+                              key="proc_year")
+        rows = df.index[all_years == picked]  # सिर्फ़ चुने हुए साल के records
+        if st.button(f"🚀 Process Degree/Branch → Subject & Duration ({len(rows)} Rows)", type="primary",
+                     disabled=not len(rows), use_container_width=True):
+            number = df.loc[rows, "Degree"].str.extract(r"\([^)\d]*(\d+(?:\.\d+)?)[^)]*\)")[0].dropna()
+            df.loc[number.index, "Duration"] = number
+            df.loc[rows, "Degree"] = df.loc[rows, "Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.replace(r"\s{2,}", " ", regex=True).str.strip()
+            subject = subject_names(df.loc[rows])
+            subject = subject[subject != ""]
+            df.loc[subject.index, "Subject"] = subject
             save(df)
-            done(f"{int((subject != '').sum())} रिकॉर्ड्स process हुए, {int(number.notna().sum())} में Duration भरी गई।")
+            done(f"{picked}: {len(subject)} रिकॉर्ड्स process हुए, {len(number)} में Duration भरी गई।")
 
         st.divider()
         p15_heading("📚 Bulk Subject-Wise Duration Settings (Admin Control)",
