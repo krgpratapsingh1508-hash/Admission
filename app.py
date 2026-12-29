@@ -1241,12 +1241,14 @@ def photo_upload():
                 "बहुत सारी photo हों तो एक <b>ZIP</b> बनाकर डालें।")
     if "photo_note" in ss:
         st.warning(ss.pop("photo_note"))
-    files = st.file_uploader("Photos या ZIP चुनें", type=["jpg", "jpeg", "png", "zip"], accept_multiple_files=True, key="photofiles")
+    files = st.file_uploader("Photos या ZIP चुनें", type=["jpg", "jpeg", "png", "zip"], accept_multiple_files=True,
+                             key=f"photofiles{ss.get('photo_upload_no', 0)}")
     if st.button("💾 Photos Database में Save करें", type="primary", disabled=not files, use_container_width=True):
         known = photo_names(pd.concat([load(), admission_columns(load(PENDING))], ignore_index=True).fillna(""))
         saved, skipped = save_photos(files, known)
         if skipped:
             ss.photo_note = f"{len(skipped)} photo save नहीं हुईं (नाम नहीं मिला या दो students से मिलता है): " + ", ".join(skipped[:10])
+        ss.photo_upload_no = ss.get("photo_upload_no", 0) + 1  # uploader खाली करें
         done(f"{saved} photo save हो गईं।")
     with contextlib.closing(photo_db()) as con:
         rows = con.execute("SELECT app_no, image FROM photos").fetchall()
@@ -3946,7 +3948,8 @@ def page_backup():
     time_download("🗂️ Degree-wise सभी Excel (ZIP)", buf.getvalue() if len(df) else b"", "zip")
 
     st.markdown("<div class='dept'>📤 Backup File Upload (Data वापस लाएँ)</div>", unsafe_allow_html=True)
-    f = st.file_uploader("Backup file चुनें (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"], key="restore")
+    f = st.file_uploader("Backup file चुनें (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"],
+                         key=f"restore{ss.get('restore_upload_no', 0)}")
     if not f:
         return
     try:
@@ -3964,6 +3967,7 @@ def page_backup():
             save_photos([f], photo_names(new))
         ss["trash"] = set()
         ss["sw_restore"] = False
+        ss["restore_upload_no"] = ss.get("restore_upload_no", 0) + 1  # uploader खाली करें
         done(f"{len(new)} रिकॉर्ड वापस आ गए।")
 
 
