@@ -3536,6 +3536,10 @@ def eligibility_of(df):
 def eligibility_level(value):
     """12th वाले UG, Graduation वाले PG। पहचान न हो तो खाली।"""
     e = str(value).lower().replace(".", "").replace(" ", "")
+    if e in ("ug", "undergraduate", "under-graduate"):
+        return "UG"
+    if e in ("pg", "postgraduate", "post-graduate"):
+        return "PG"
     if re.search(r"12|१२|10\+2|highersec|hssc|^hsc|intermediate", e):
         return "UG"
     if re.search(r"grad|degree|bachelor|स्नातक|^(ba|bsc|bcom|bba|bca|be|btech|bed|llb|bsw|bhsc|bpharm)($|[^a-z]|hons|pass|plain)", e):
@@ -3547,6 +3551,9 @@ def data_status(df):
     """साल और UG/PG वार: कितने students का कौन सा data भरा है।"""
     years = admission_year_of(df)
     level = eligibility_of(df).map(eligibility_level)
+    # Eligibility पहचान में न आए तो Degree से, ताकि कोई student ginti से न छूटे
+    by_degree = df["Degree"].map(lambda d: "" if not str(d).strip() else ("PG" if is_pg(d) else "UG"))
+    level = level.where(level != "", by_degree)
     found = [int(y) for y in years if y]
     rows = []
     for year in [str(y) for y in (range(min(found), max(found) + 1) if found else [])]:
@@ -3735,7 +3742,7 @@ def data_dashboard():
     eli = eligibility_of(load())
     unknown = eli[eli.map(eligibility_level) == ""].replace("", "(खाली)").value_counts()
     if len(unknown):
-        st.warning("इन Eligibility वाले students UG/PG में नहीं गिने गए: "
+        st.warning("इन Eligibility की पहचान नहीं हुई, इनका UG/PG अभी Degree से लिया है: "
                    + ", ".join(f"{k}: {v}" for k, v in unknown.items()))
     show_dashboard(table, names, status, "set_year")
     show_strength("set_str")
