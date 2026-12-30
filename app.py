@@ -3522,14 +3522,31 @@ def page_settings():
         data_dashboard()
 
 
-DATA_KINDS = {"Admission": [], "Unique ID": ["Unique ID"], "Enrollment": ["Enrollment No.", "Application Enrollment No."],
+DATA_KINDS = {"Admission": [], "Unique ID": ["Unique ID"], "Enrollment": ["Enrollment No."],
               "Roll No.": ["Roll No."], "Promotion": ["Promotion Status"]}
+
+
+def eligibility_of(df):
+    """Eligibility column (खाली हो तो Eligibility Name)।"""
+    empty = pd.Series("", index=df.index)
+    main = df.get("Eligibility", empty).fillna("").astype(str).str.strip()
+    return main.where(main != "", df.get("Eligibility Name", empty).fillna("").astype(str).str.strip())
+
+
+def eligibility_level(value):
+    """12th वाले UG, Graduation वाले PG। पहचान न हो तो खाली।"""
+    e = str(value).lower().replace(".", "").replace(" ", "")
+    if re.search(r"12|१२|10\+2|highersec|hssc|^hsc|intermediate", e):
+        return "UG"
+    if re.search(r"grad|degree|bachelor|स्नातक|^(ba|bsc|bcom|bba|bca|be|btech|bed|llb|bsw|bhsc|bpharm)($|[^a-z]|hons|pass|plain)", e):
+        return "PG"
+    return ""
 
 
 def data_status(df):
     """साल और UG/PG वार: कितने students का कौन सा data भरा है।"""
     years = admission_year_of(df)
-    level = df["Degree"].map(lambda d: "" if not str(d).strip() else ("PG" if is_pg(d) else "UG"))
+    level = eligibility_of(df).map(eligibility_level)
     found = [int(y) for y in years if y]
     rows = []
     for year in [str(y) for y in (range(min(found), max(found) + 1) if found else [])]:
@@ -3715,6 +3732,11 @@ def data_dashboard():
                     read_json("portal_settings.json").get("show_dashboard", True))
     if public != read_json("portal_settings.json").get("show_dashboard", True):
         write_json("portal_settings.json", show_dashboard=public)
+    eli = eligibility_of(load())
+    unknown = eli[eli.map(eligibility_level) == ""].replace("", "(खाली)").value_counts()
+    if len(unknown):
+        st.warning("इन Eligibility वाले students UG/PG में नहीं गिने गए: "
+                   + ", ".join(f"{k}: {v}" for k, v in unknown.items()))
     show_dashboard(table, names, status, "set_year")
     show_strength("set_str")
     edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
