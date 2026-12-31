@@ -224,7 +224,7 @@ def auto_status(df):
     group = [admission_year_of(df), degree, subject]  # Degree से B.A. और M.A. का एक जैसा Subject अलग रहता है
     either = has_roll | has_enroll
     listed = either.groupby(group).transform("any")  # Roll या Enrollment, कोई एक list आ चुकी हो
-    regular = now.isin(["", "ADMITTED", "REGULAR STUDENT"])
+    regular = now.isin(["", "ADMITTED", "REGULAR STUDENT", "PASSOUT"])  # PASSOUT भी अपने आप वाला है
     df.loc[regular | (either & (now == "DROPOUT")), "Status"] = "Regular Student"
     df.loc[regular & listed & ~either, "Status"] = "Dropout"
     return df
@@ -259,6 +259,8 @@ def fill_year_duration(df):
         else:
             values.append("EX-STUDENT" if status.strip().upper() == "EX-STUDENT" else "Passout")
     df["Current Year"] = values
+    df.loc[df["Current Year"].eq("Passout") & df["Status"].str.strip().str.upper().ne("DROPOUT"), "Status"] = "Passout"  # Passout (Dropout छोड़कर)
+    df.loc[df["Status"].str.strip().str.upper() == "DROPOUT", ["Current Year", "Status"]] = "Dropout"  # Dropout दोनों में Dropout
     return df
 
 
